@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useLocation } from 'react-router-dom'
 import Hero from '../components/Hero'
+import HowItWorks from '../components/HowItWorks'
 import Services from '../components/Services'
 import Projects from '../components/Projects'
 import ContactForm from '../components/ContactForm'
@@ -156,6 +157,7 @@ const Home: React.FC = () => {
 
       <div className="pt-16 relative">
         <Hero />
+        <HowItWorks />
         {services.length > 0 && <Services services={services} />}
         {projects.length > 0 && <Projects projects={projects} />}
         <Testimonials testimonials={testimonials} />

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { Service } from '../types'
 import { api } from '../utils/api'
 import { canUseDemoFallbacks } from '../utils/runtime'
+import ServicesGrid from '../components/Services'
 
 const demoServices: Service[] = [
   {
@@ -111,36 +112,7 @@ const Services: React.FC = () => {
                 <p className="text-gray-600">{loadError || 'Please use the contact form or call us for assistance.'}</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {services.map((service, index) => (
-                  <div
-                    key={service._id || index}
-                    className="bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-8 group"
-                  >
-                    <div className="text-center">
-                      <div className="text-4xl mb-6 group-hover:scale-110 transition-transform duration-300">
-                        {service.icon}
-                      </div>
-                      <h3 className="text-2xl font-bold text-gray-900 mb-4">{service.title}</h3>
-                      <p className="text-gray-600 mb-6 leading-relaxed">{service.description}</p>
-
-                      {service.features && service.features.length > 0 && (
-                        <div className="space-y-2">
-                          <h4 className="font-semibold text-gray-900 mb-3">Key Features</h4>
-                          <ul className="text-sm text-gray-600 space-y-1">
-                            {service.features.map((feature, featureIndex) => (
-                              <li key={featureIndex} className="flex items-center">
-                                <span className="w-2 h-2 bg-primary-500 rounded-full mr-3 flex-shrink-0"></span>
-                                {feature}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <ServicesGrid services={services} hideHeader={true} />
             )}
           </div>
         </div>

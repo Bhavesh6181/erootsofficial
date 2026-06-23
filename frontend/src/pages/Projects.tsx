@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { Project } from '../types'
 import { api } from '../utils/api'
 import { canUseDemoFallbacks } from '../utils/runtime'
+import ProjectsGrid from '../components/Projects'
 
 const demoProjects: Project[] = [
   {
@@ -127,51 +128,7 @@ const Projects: React.FC = () => {
                 <p className="text-gray-600">{loadError || 'Please contact us directly for recent work samples and case studies.'}</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                {projects.map((project, index) => (
-                  <div
-                    key={project._id || index}
-                    className="bg-white rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 p-8 group relative overflow-hidden"
-                  >
-                    <div className="absolute top-4 right-4">
-                      <span
-                        className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(project.status)}`}
-                      >
-                        {project.status.replace('-', ' ')}
-                      </span>
-                    </div>
-
-                    <div className="inline-block bg-primary-100 text-primary-800 text-sm font-medium px-3 py-1 rounded-full mb-4">
-                      {project.category}
-                    </div>
-
-                    <h3 className="text-2xl font-bold text-gray-900 mb-4 group-hover:text-primary-600 transition-colors">
-                      {project.title}
-                    </h3>
-
-                    <p className="text-gray-600 mb-6 leading-relaxed">{project.description}</p>
-
-                    {project.technologies && project.technologies.length > 0 && (
-                      <div className="mb-4">
-                        <h4 className="text-sm font-semibold text-gray-900 mb-3 flex items-center">
-                          <Zap className="w-4 h-4 mr-2 text-primary-500" />
-                          Technologies Used
-                        </h4>
-                        <div className="flex flex-wrap gap-2">
-                          {project.technologies.map((tech, techIndex) => (
-                            <span
-                              key={techIndex}
-                              className="bg-gray-100 text-gray-700 text-xs font-medium px-2 py-1 rounded"
-                            >
-                              {tech}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+              <ProjectsGrid projects={projects} hideHeader={true} />
             )}
           </div>
         </div>

@@ -1,7 +1,7 @@
 import React from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Users, Zap, Target } from 'lucide-react'
+import { ArrowRight, Zap } from 'lucide-react'
 
 const Hero: React.FC = () => {
   const containerVariants = {
@@ -91,34 +91,6 @@ const Hero: React.FC = () => {
               Start a Project
               <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </Link>
-          </motion.div>
-
-          {/* Stats */}
-          <motion.div
-            variants={itemVariants}
-            className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 max-w-2xl mx-auto px-4"
-          >
-            <div className="glass-card text-center p-6">
-              <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full mx-auto mb-3 sm:mb-4 shadow-lg shadow-primary-500/30">
-                <Users className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
-              </div>
-              <div className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1 sm:mb-2">900+</div>
-              <div className="text-sm sm:text-base text-gray-600 font-medium">Happy Clients</div>
-            </div>
-            <div className="glass-card text-center p-6">
-              <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full mx-auto mb-3 sm:mb-4 shadow-lg shadow-primary-500/30">
-                <Target className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
-              </div>
-              <div className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1 sm:mb-2">500+</div>
-              <div className="text-sm sm:text-base text-gray-600 font-medium">Projects Completed</div>
-            </div>
-            <div className="glass-card text-center p-6">
-              <div className="flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full mx-auto mb-3 sm:mb-4 shadow-lg shadow-primary-500/30">
-                <Zap className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
-              </div>
-              <div className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1 sm:mb-2">5+</div>
-              <div className="text-sm sm:text-base text-gray-600 font-medium">Component Deliveries</div>
-            </div>
           </motion.div>
         </motion.div>
       </div>
