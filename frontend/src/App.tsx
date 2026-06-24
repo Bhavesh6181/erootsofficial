@@ -6,6 +6,7 @@ import Breadcrumb from './components/Breadcrumb'
 import BackToTop from './components/BackToTop'
 import Footer from './components/Footer'
 import ErootMitra from './components/ErootMitra'
+import SocialDock from './components/SocialDock'
 import LoadingFallback from './components/LoadingFallback'
 import { CartProvider } from './contexts/CartContext'
 import { AuthProvider } from './contexts/AuthContext'
@@ -61,6 +62,7 @@ function App() {
           </motion.main>
           {!isAdminPage && <Footer />}
           {!isAdminPage && <ErootMitra />}
+          {!isAdminPage && <SocialDock />}
           {!isAdminPage && <BackToTop />}
         </div>
       </CartProvider>

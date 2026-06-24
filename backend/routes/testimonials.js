@@ -82,6 +82,13 @@ router.post('/submit', [
 
     await testimonial.save();
 
+    // Send email notifications (admin notification + customer acknowledgment)
+    try {
+      await require('../services/emailService').sendFeedbackEmails(testimonial);
+    } catch (emailError) {
+      console.error('Failed to send feedback emails:', emailError);
+    }
+
     res.status(201).json({
       success: true,
       message: 'Feedback submitted successfully. It will appear once approved.',

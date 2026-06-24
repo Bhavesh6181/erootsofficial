@@ -95,7 +95,7 @@ const ErootMitra: React.FC = () => {
     
     // Enhanced contact and support
     if (message.includes('contact') || message.includes('reach') || message.includes('phone') || message.includes('email') || message.includes('support')) {
-      return 'You can reach us through multiple channels: 📧 Email: eroots2025@gmail.com | 📱 Phone: +91 7350059825 | 📍 Location: Pune, Maharashtra | 💬 WhatsApp: Available for instant chat | 📱 Instagram: @eroots_technology. We typically respond within 2-4 hours during business hours!'
+      return 'You can reach us through multiple channels: 📧 Email: eroots2025@gmail.com | 📱 Phone & WhatsApp: +91 7350059825 | 🔗 Instagram: @eroots_technology | 💼 LinkedIn: Eroots Technology | 𝕏 Twitter: @ErootsTech | 🌐 Website: https://erootsofficial.vercel.app/. We typically respond within 2-4 hours during business hours!'
     }
     
     // Enhanced pricing with context

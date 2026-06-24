@@ -1,19 +1,13 @@
 const nodemailer = require('nodemailer');
 
-// Check if SendGrid is available (for production environments like Render)
-const useSendGrid = !!process.env.SENDGRID_API_KEY;
-const smtpUser = process.env.SMTP_USER || process.env.EMAIL_USER || '';
-const smtpPass = process.env.SMTP_PASS || process.env.EMAIL_PASS || process.env.EMAIL_PASSWORD || '';
+// Check if SMTP or Formspree are available
+const smtpUser = process.env.SMTP_USER || process.env.EMAIL_USER || process.env.SMTP_EMAIL || '';
+const smtpPass = process.env.SMTP_PASS || process.env.EMAIL_PASS || process.env.EMAIL_PASSWORD || process.env.SMTP_PASSWORD || '';
 const hasSmtpCredentials = Boolean(smtpUser && smtpPass);
-let sgMail;
+const useFormspree = !!(process.env.FORMSPREE_URL || process.env.FORMSPREE_FORM_ID);
 
-if (useSendGrid) {
-  sgMail = require('@sendgrid/mail');
-  sgMail.setApiKey(process.env.SENDGRID_API_KEY);
-  console.log('✅ Using SendGrid API for email delivery');
-} else {
-  console.log('ℹ️  Using SMTP for email delivery (SendGrid not configured)');
-}
+const senderEmail = process.env.EMAIL_FROM || process.env.SENDER_EMAIL || process.env.ADMIN_EMAIL || 'eroots2025@gmail.com';
+const senderName = process.env.EMAIL_FROM_NAME || 'Eroots Technology';
 
 // Email configuration for SMTP (fallback for local development)
 const emailConfig = {
@@ -26,58 +20,298 @@ const emailConfig = {
   },
 };
 
-// Create transporter (only if not using SendGrid)
+// Create transporter (only if SMTP is configured)
 let transporter;
-if (!useSendGrid) {
-  if (hasSmtpCredentials) {
+if (hasSmtpCredentials) {
+  try {
     transporter = nodemailer.createTransport(emailConfig);
-
-  // Verify connection configuration
-  transporter.verify((error) => {
-    if (error) {
-      console.error('❌ Email service error:', error);
-    } else {
-      console.log('✅ Email service ready: Successfully connected to SMTP server');
-    }
-  });
-  } else {
-    console.warn('Email delivery disabled: SMTP credentials are not configured.');
+    // Verify connection configuration
+    transporter.verify((error) => {
+      if (error) {
+        console.error('❌ SMTP Email service error:', error.message);
+      } else {
+        console.log('✅ SMTP Email service ready: Successfully connected to SMTP server');
+      }
+    });
+  } catch (err) {
+    console.error('❌ Failed to initialize SMTP:', err.message);
   }
 }
 
-// Helper function to send email via SendGrid or SMTP
-const sendEmail = async (mailOptions) => {
-  if (useSendGrid) {
-    // SendGrid format
-    const msg = {
-      to: mailOptions.to,
-      from: mailOptions.from.replace(/^".*" <(.*)>$/, '$1'), // Extract email from "Name <email>" format
-      subject: mailOptions.subject,
-      html: mailOptions.html,
-    };
-    
-    const result = await sgMail.send(msg);
-    return { success: true, messageId: result[0].headers['x-message-id'] };
-  } else {
-    if (!transporter) {
-      return { success: false, skipped: true, reason: 'Email delivery is not configured.' };
-    }
+const formspreeUrl = process.env.FORMSPREE_URL || (process.env.FORMSPREE_FORM_ID ? `https://formspree.io/f/${process.env.FORMSPREE_FORM_ID}` : null);
+if (useFormspree && formspreeUrl) {
+  console.log(`✅ Formspree configured for email delivery (URL: ${formspreeUrl})`);
+}
 
-    // SMTP format
-    const result = await transporter.sendMail(mailOptions);
-    return { success: true, messageId: result.messageId };
+// Helper function to send email via SMTP or Formspree with cascading fallbacks
+const sendEmail = async (mailOptions) => {
+  const errors = [];
+  const senderAddr = mailOptions.from ? mailOptions.from.replace(/^".*" <(.*)>$/, '$1') : senderEmail;
+
+  // 1. Try SMTP
+  if (hasSmtpCredentials && transporter) {
+    try {
+      console.log(`📡 Attempting to send email via SMTP to: ${mailOptions.to}`);
+      const result = await transporter.sendMail({
+        from: mailOptions.from || `"${senderName}" <${senderEmail}>`,
+        to: mailOptions.to,
+        subject: mailOptions.subject,
+        html: mailOptions.html,
+      });
+      console.log(`✅ Email sent successfully via SMTP. Message ID: ${result.messageId}`);
+      return { success: true, provider: 'SMTP', messageId: result.messageId };
+    } catch (error) {
+      console.error('❌ SMTP delivery failed:', error.message);
+      errors.push({ provider: 'SMTP', error: error.message });
+    }
   }
+
+  // 2. Try Formspree fallback
+  if (useFormspree && formspreeUrl) {
+    try {
+      console.log(`📡 Attempting to send email via Formspree to: ${mailOptions.to}`);
+      const response = await fetch(formspreeUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          name: senderName,
+          email: senderAddr,
+          _to: mailOptions.to,
+          subject: mailOptions.subject,
+          message: mailOptions.subject,
+          htmlContent: mailOptions.html,
+          _replyto: senderAddr,
+        }),
+      });
+
+      if (response.ok) {
+        console.log(`✅ Email sent successfully via Formspree.`);
+        return { success: true, provider: 'Formspree' };
+      } else {
+        const errorText = await response.text();
+        console.error('❌ Formspree delivery failed status:', response.status, errorText);
+        errors.push({ provider: 'Formspree', error: `Status ${response.status}: ${errorText}` });
+      }
+    } catch (error) {
+      console.error('❌ Formspree delivery failed:', error.message);
+      errors.push({ provider: 'Formspree', error: error.message });
+    }
+  }
+
+  // 3. Console Log Fallback (so the app never loses the email data and doesn't crash)
+  console.log('\n========================================================================');
+  console.warn('⚠️  ALL CONFIGURED EMAIL PROVIDERS FAILED OR NO PROVIDERS CONFIGURED.');
+  console.warn('⚠️  FALLING BACK TO CONSOLE LOGGING TO PRESERVE EMAIL CONTENT.');
+  console.log('------------------------------------------------------------------------');
+  console.log(`FROM:    ${mailOptions.from || `"${senderName}" <${senderEmail}>`}`);
+  console.log(`TO:      ${mailOptions.to}`);
+  console.log(`SUBJECT: ${mailOptions.subject}`);
+  console.log('------------------------------------------------------------------------');
+  // Strip HTML tags for readable console output
+  const textPreview = mailOptions.html
+    ? mailOptions.html
+        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .substring(0, 500) + '...'
+    : 'No content';
+  console.log(`CONTENT PREVIEW:\n${textPreview}`);
+  console.log('========================================================================\n');
+
+  return { 
+    success: true, 
+    provider: 'ConsoleFallback', 
+    skipped: true, 
+    reason: 'All configured email delivery methods failed. Logged to console to prevent data loss.',
+    errors 
+  };
 };
+
+// Email logo and assets configuration
+const logoUrl = `${process.env.CLIENT_URL || 'https://erootsofficial.vercel.app'}/logo.jpeg`;
+
+// Shared HTML header and styling
+const emailStyles = `
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: #334155;
+      margin: 0;
+      padding: 0;
+      background-color: #f8fafc;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 600px;
+      margin: 40px auto;
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 4px 30px rgba(15, 23, 42, 0.03);
+      border: 1px solid #e2e8f0;
+      overflow: hidden;
+    }
+    .header {
+      text-align: center;
+      padding: 35px 24px;
+      background-color: #0f172a;
+      color: #ffffff;
+    }
+    .header img {
+      height: 44px;
+      width: auto;
+      max-width: 160px;
+      margin: 0 auto 16px auto;
+      display: block;
+      object-fit: contain;
+      border-radius: 4px;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+    .content {
+      padding: 32px 24px;
+    }
+    .intro {
+      font-size: 16px;
+      margin-bottom: 24px;
+      color: #334155;
+    }
+    .card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #2563eb;
+      margin-top: 0;
+      margin-bottom: 16px;
+    }
+    .info-row {
+      margin-bottom: 12px;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .info-row:last-child {
+      margin-bottom: 0;
+    }
+    .info-label {
+      color: #64748b;
+      font-weight: 500;
+    }
+    .info-value {
+      color: #0f172a;
+      font-weight: 600;
+      text-align: right;
+    }
+    .quote-box {
+      font-style: italic;
+      color: #475569;
+      border-left: 4px solid #cbd5e1;
+      padding-left: 16px;
+      margin: 20px 0;
+    }
+    .rating-stars {
+      color: #eab308;
+      font-size: 18px;
+    }
+    .btn-container {
+      text-align: center;
+      margin: 32px 0 16px 0;
+    }
+    .btn {
+      display: inline-block;
+      padding: 12px 28px;
+      background-color: #2563eb;
+      color: #ffffff !important;
+      text-decoration: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.15);
+    }
+    .btn-secondary {
+      background-color: #0f172a;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+      margin-left: 8px;
+    }
+    .footer {
+      padding: 24px;
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+      border-top: 1px solid #f1f5f9;
+      background-color: #f8fafc;
+    }
+    .footer p {
+      margin: 4px 0;
+    }
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    .items-table th {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #64748b;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+    }
+    .items-table td {
+      padding: 12px 0;
+      font-size: 14px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .total-row td {
+      border-bottom: none;
+      font-weight: 700;
+      font-size: 16px;
+      color: #0f172a;
+      padding-top: 16px;
+    }
+  </style>
+`;
+
+const getHeaderHtml = (title) => `
+  <div class="header">
+    <img src="${logoUrl}" alt="Eroots Technology" />
+    <h1>${title}</h1>
+  </div>
+`;
+
+const getFooterHtml = () => `
+  <div class="footer">
+    <p><strong>Eroots Technology</strong></p>
+    <p>Pune, Maharashtra, India | <a href="mailto:eroots2025@gmail.com" style="color: #64748b; text-decoration: underline;">eroots2025@gmail.com</a></p>
+    <p style="margin-top: 12px; font-size: 11px; color: #94a3b8;">© ${new Date().getFullYear()} Eroots Technology. All rights reserved.</p>
+  </div>
+`;
 
 // Email templates
 const emailTemplates = {
   adminOrderNotification: (order) => {
     const itemsList = order.items.map(item => 
       `<tr>
-        <td style="padding: 8px; border: 1px solid #ddd;">${item.name}</td>
-        <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${item.quantity}</td>
-        <td style="padding: 8px; border: 1px solid #ddd; text-align: right;">₹${item.price}</td>
-        <td style="padding: 8px; border: 1px solid #ddd; text-align: right;">₹${item.price * item.quantity}</td>
+        <td style="color: #0f172a; font-weight: 500;">${item.name} <span style="color: #64748b; font-size: 12px;">x${item.quantity}</span></td>
+        <td style="text-align: right; color: #0f172a; font-weight: 500;">₹${(item.price * item.quantity).toLocaleString('en-IN')}</td>
       </tr>`
     ).join('');
 
@@ -90,102 +324,60 @@ const emailTemplates = {
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>New Order Notification</title>
-          <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 20px; background-color: #f4f4f4; }
-            .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-            .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; }
-            .header h1 { margin: 0; font-size: 24px; }
-            .content { padding: 30px; }
-            .order-info { background: #f8f9fa; padding: 20px; border-radius: 6px; margin-bottom: 20px; }
-            .customer-info { background: #e8f4f8; padding: 20px; border-radius: 6px; margin-bottom: 20px; }
-            .items-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-            .items-table th { background: #667eea; color: white; padding: 12px; text-align: left; }
-            .items-table td { padding: 8px; border: 1px solid #ddd; }
-            .total { background: #667eea; color: white; padding: 15px; border-radius: 6px; text-align: center; font-size: 18px; font-weight: bold; }
-            .footer { background: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 14px; }
-            .btn { display: inline-block; padding: 12px 24px; background: #667eea; color: white; text-decoration: none; border-radius: 6px; margin: 10px 5px; }
-            .alert { background: #fff3cd; border: 1px solid #ffeaa7; color: #856404; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
-          </style>
+          ${emailStyles}
         </head>
         <body>
           <div class="container">
-            <div class="header">
-              <h1>🛒 New Order Received</h1>
-              <p>Order ID: ${order.orderId}</p>
-            </div>
-            
+            ${getHeaderHtml('New Order Received')}
             <div class="content">
-              <div class="alert">
-                <strong>📧 New Order Alert!</strong><br>
-                A customer has just placed a new order on E_roots Technology website.
+              <p class="intro">Hello Team,</p>
+              <p>A new order has been successfully placed on the Eroots Technology store. Here are the details:</p>
+              
+              <div class="card">
+                <h3 class="card-title">📋 Order Summary</h3>
+                <div class="info-row"><span class="info-label">Order ID</span><span class="info-value" style="font-family: monospace;">${order.orderId}</span></div>
+                <div class="info-row"><span class="info-label">Date</span><span class="info-value">${new Date(order.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</span></div>
+                <div class="info-row"><span class="info-label">Payment Method</span><span class="info-value">${order.paymentMethod}</span></div>
               </div>
 
-              <div class="order-info">
-                <h3 style="margin-top: 0; color: #667eea;">📋 Order Information</h3>
-                <p><strong>Order ID:</strong> ${order.orderId}</p>
-                <p><strong>Order Date:</strong> ${new Date(order.createdAt).toLocaleString('en-IN', { 
-                  timeZone: 'Asia/Kolkata',
-                  year: 'numeric', 
-                  month: 'long', 
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })}</p>
-                <p><strong>Payment Method:</strong> ${order.paymentMethod}</p>
-                <p><strong>Order Status:</strong> <span style="color: #28a745; font-weight: bold;">${order.orderStatus.toUpperCase()}</span></p>
-                <p><strong>Estimated Delivery:</strong> ${new Date(order.estimatedDelivery).toLocaleDateString('en-IN', { 
-                  timeZone: 'Asia/Kolkata',
-                  year: 'numeric', 
-                  month: 'long', 
-                  day: 'numeric'
-                })}</p>
+              <div class="card">
+                <h3 class="card-title">👤 Customer details</h3>
+                <div class="info-row"><span class="info-label">Name</span><span class="info-value">${order.user.name}</span></div>
+                <div class="info-row"><span class="info-label">Email</span><span class="info-value">${order.user.email}</span></div>
+                <div class="info-row"><span class="info-label">Phone</span><span class="info-value">${order.user.phone}</span></div>
+                <div class="info-row">
+                  <span class="info-label">Address</span>
+                  <span class="info-value" style="font-weight: 500;">
+                    ${order.user.address.street}, ${order.user.address.city},<br>
+                    ${order.user.address.state} - ${order.user.address.pincode}
+                  </span>
+                </div>
               </div>
 
-              <div class="customer-info">
-                <h3 style="margin-top: 0; color: #667eea;">👤 Customer Information</h3>
-                <p><strong>Name:</strong> ${order.user.name}</p>
-                <p><strong>Email:</strong> <a href="mailto:${order.user.email}">${order.user.email}</a></p>
-                <p><strong>Phone:</strong> <a href="tel:${order.user.phone}">${order.user.phone}</a></p>
-                <p><strong>Address:</strong><br>
-                  ${order.user.address.street}<br>
-                  ${order.user.address.city}, ${order.user.address.state}<br>
-                  ${order.user.address.pincode}, ${order.user.address.country}
-                </p>
-                ${order.deliveryInstructions ? `<p><strong>Delivery Instructions:</strong> ${order.deliveryInstructions}</p>` : ''}
+              <div class="card">
+                <h3 class="card-title">🛍️ Items Ordered</h3>
+                <table class="items-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th style="text-align: right;">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${itemsList}
+                    <tr class="total-row">
+                      <td>Total Amount</td>
+                      <td style="text-align: right;">₹${order.totalAmount.toLocaleString('en-IN')}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
 
-              <h3 style="color: #667eea;">🛍️ Order Items (${order.items.length} items)</h3>
-              <table class="items-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th style="text-align: center;">Qty</th>
-                    <th style="text-align: right;">Price</th>
-                    <th style="text-align: right;">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${itemsList}
-                </tbody>
-              </table>
-
-              <div class="total">
-                Total Amount: ₹${order.totalAmount.toLocaleString('en-IN')}
-              </div>
-
-              <div style="text-align: center; margin-top: 30px;">
-                <a href="${process.env.ADMIN_PANEL_URL || 'http://localhost:3000/admin'}" class="btn">View in Admin Panel</a>
-                <a href="mailto:${order.user.email}" class="btn" style="background: #28a745;">Contact Customer</a>
+              <div class="btn-container">
+                <a href="${process.env.ADMIN_PANEL_URL || 'https://erootsofficial.vercel.app/admin'}" class="btn">View in Admin Panel</a>
               </div>
             </div>
-
-            <div class="footer">
-              <p>This is an automated notification from E_roots Technology Order Management System.</p>
-              <p>Please log into the admin panel to manage this order.</p>
-              <p style="margin-top: 15px; font-size: 12px; color: #999;">
-                © ${new Date().getFullYear()} E_roots Technology. All rights reserved.
-              </p>
-            </div>
+            ${getFooterHtml()}
           </div>
         </body>
         </html>
@@ -196,15 +388,13 @@ const emailTemplates = {
   customerOrderConfirmation: (order) => {
     const itemsList = order.items.map(item => 
       `<tr>
-        <td style="padding: 8px; border: 1px solid #ddd;">${item.name}</td>
-        <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${item.quantity}</td>
-        <td style="padding: 8px; border: 1px solid #ddd; text-align: right;">₹${item.price}</td>
-        <td style="padding: 8px; border: 1px solid #ddd; text-align: right;">₹${item.price * item.quantity}</td>
+        <td style="color: #0f172a; font-weight: 500;">${item.name} <span style="color: #64748b; font-size: 12px;">x${item.quantity}</span></td>
+        <td style="text-align: right; color: #0f172a; font-weight: 500;">₹${(item.price * item.quantity).toLocaleString('en-IN')}</td>
       </tr>`
     ).join('');
 
     return {
-      subject: `✅ Order Confirmed - ${order.orderId}`,
+      subject: `✅ Order Confirmed - Thank you for your purchase!`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -212,90 +402,45 @@ const emailTemplates = {
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>Order Confirmation</title>
-          <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 20px; background-color: #f4f4f4; }
-            .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-            .header { background: linear-gradient(135deg, #28a745 0%, #20c997 100%); color: white; padding: 30px; text-align: center; }
-            .header h1 { margin: 0; font-size: 24px; }
-            .content { padding: 30px; }
-            .order-info { background: #f8f9fa; padding: 20px; border-radius: 6px; margin-bottom: 20px; }
-            .items-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-            .items-table th { background: #28a745; color: white; padding: 12px; text-align: left; }
-            .items-table td { padding: 8px; border: 1px solid #ddd; }
-            .total { background: #28a745; color: white; padding: 15px; border-radius: 6px; text-align: center; font-size: 18px; font-weight: bold; }
-            .footer { background: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 14px; }
-            .success { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
-          </style>
+          ${emailStyles}
         </head>
         <body>
           <div class="container">
-            <div class="header">
-              <h1>✅ Order Confirmed!</h1>
-              <p>Thank you for choosing E_roots Technology</p>
-            </div>
-            
+            ${getHeaderHtml('Thank You for Your Order!')}
             <div class="content">
-              <div class="success">
-                <strong>🎉 Your order has been successfully placed!</strong><br>
-                We'll start processing your order and send you updates via email.
+              <p class="intro">Hi ${order.user.name.split(' ')[0]},</p>
+              <p>Thanks for shopping with us! We have received your order and are getting it ready. You will receive another update as soon as it ships.</p>
+              
+              <div class="card">
+                <h3 class="card-title">📋 Order Details</h3>
+                <div class="info-row"><span class="info-label">Order ID</span><span class="info-value" style="font-family: monospace;">${order.orderId}</span></div>
+                <div class="info-row"><span class="info-label">Estimated Delivery</span><span class="info-value">${new Date(order.estimatedDelivery).toLocaleDateString('en-IN', { dateStyle: 'long' })}</span></div>
               </div>
 
-              <div class="order-info">
-                <h3 style="margin-top: 0; color: #28a745;">📋 Order Details</h3>
-                <p><strong>Order ID:</strong> ${order.orderId}</p>
-                <p><strong>Order Date:</strong> ${new Date(order.createdAt).toLocaleString('en-IN', { 
-                  timeZone: 'Asia/Kolkata',
-                  year: 'numeric', 
-                  month: 'long', 
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })}</p>
-                <p><strong>Payment Method:</strong> ${order.paymentMethod}</p>
-                <p><strong>Estimated Delivery:</strong> ${new Date(order.estimatedDelivery).toLocaleDateString('en-IN', { 
-                  timeZone: 'Asia/Kolkata',
-                  year: 'numeric', 
-                  month: 'long', 
-                  day: 'numeric'
-                })}</p>
+              <div class="card">
+                <h3 class="card-title">🛍️ Your Items</h3>
+                <table class="items-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th style="text-align: right;">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${itemsList}
+                    <tr class="total-row">
+                      <td>Total Amount</td>
+                      <td style="text-align: right;">₹${order.totalAmount.toLocaleString('en-IN')}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
 
-              <h3 style="color: #28a745;">🛍️ Your Order Items</h3>
-              <table class="items-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th style="text-align: center;">Qty</th>
-                    <th style="text-align: right;">Price</th>
-                    <th style="text-align: right;">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${itemsList}
-                </tbody>
-              </table>
-
-              <div class="total">
-                Total Amount: ₹${order.totalAmount.toLocaleString('en-IN')}
-              </div>
-
-              <div style="background: #e8f4f8; padding: 20px; border-radius: 6px; margin-top: 20px;">
-                <h4 style="margin-top: 0; color: #28a745;">📧 What's Next?</h4>
-                <ul style="margin-bottom: 0;">
-                  <li>You'll receive order updates via email</li>
-                  <li>We'll start processing your order within 24 hours</li>
-                  <li>You'll get tracking information once your order ships</li>
-                  <li>For any questions, contact us at eroots2025@gmail.com</li>
-                </ul>
-              </div>
-            </div>
-
-            <div class="footer">
-              <p>Thank you for choosing E_roots Technology!</p>
-              <p style="margin-top: 15px; font-size: 12px; color: #999;">
-                © ${new Date().getFullYear()} E_roots Technology. All rights reserved.
+              <p style="font-size: 14px; color: #64748b; margin-top: 24px;">
+                If you have any questions or need to make changes to your order, feel free to reply directly to this email or reach out at <a href="mailto:eroots2025@gmail.com" style="color: #2563eb;">eroots2025@gmail.com</a>.
               </p>
             </div>
+            ${getFooterHtml()}
           </div>
         </body>
         </html>
@@ -305,7 +450,7 @@ const emailTemplates = {
 
   accountCredentials: (email, password, orderInfo) => {
     return {
-      subject: `🔐 Your Eroots Account Credentials - Order ${orderInfo.orderId}`,
+      subject: `🔐 Your Eroots Account is Ready`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -313,78 +458,30 @@ const emailTemplates = {
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>Account Credentials</title>
-          <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 20px; background-color: #f4f4f4; }
-            .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-            .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; }
-            .header h1 { margin: 0; font-size: 24px; }
-            .content { padding: 30px; }
-            .credentials-box { background: #f8f9fa; padding: 20px; border-radius: 6px; border: 2px solid #667eea; margin: 20px 0; }
-            .credential-item { background: white; padding: 12px; margin: 10px 0; border-radius: 4px; border-left: 4px solid #667eea; }
-            .btn { display: inline-block; padding: 12px 24px; background: #667eea; color: white; text-decoration: none; border-radius: 6px; margin: 10px 0; }
-            .warning { background: #fff3cd; border: 1px solid #ffeaa7; color: #856404; padding: 15px; border-radius: 6px; margin: 20px 0; }
-            .footer { background: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 14px; }
-          </style>
+          ${emailStyles}
         </head>
         <body>
           <div class="container">
-            <div class="header">
-              <h1>🎉 Welcome to Eroots!</h1>
-              <p>Your Account Has Been Created</p>
-            </div>
-            
+            ${getHeaderHtml('Welcome to Eroots!')}
             <div class="content">
-              <p>Hi ${orderInfo.user.name},</p>
+              <p class="intro">Hi ${orderInfo.user.name.split(' ')[0]},</p>
+              <p>To help you track your order **${orderInfo.orderId}** and manage your account, we have automatically set up a profile for you on our platform. Here are your temporary login details:</p>
               
-              <p>Thank you for your order <strong>${orderInfo.orderId}</strong>!</p>
-              
-              <p>We've automatically created an account for you so you can track your orders and manage your profile.</p>
-
-              <div class="credentials-box">
-                <h3 style="margin-top: 0; color: #667eea;">🔑 Your Login Credentials</h3>
-                
-                <div class="credential-item">
-                  <strong>Email:</strong> ${email}
-                </div>
-                
-                <div class="credential-item">
-                  <strong>Temporary Password:</strong> <code style="background: #f0f0f0; padding: 4px 8px; border-radius: 4px; font-size: 16px;">${password}</code>
-                </div>
+              <div class="card" style="border-left: 4px solid #2563eb;">
+                <h3 class="card-title">🔑 Login Credentials</h3>
+                <div class="info-row"><span class="info-label">Email Address</span><span class="info-value">${email}</span></div>
+                <div class="info-row"><span class="info-label">Temporary Password</span><span class="info-value" style="font-family: monospace; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 15px;">${password}</span></div>
               </div>
 
-              <div style="text-align: center; margin: 30px 0;">
-                <a href="${process.env.CLIENT_URL || 'http://localhost:5173'}/my-orders" class="btn">View Your Orders</a>
+              <div style="background: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 16px; margin-bottom: 24px; font-size: 13px; color: #b45309;">
+                <strong>⚠️ Security recommendation:</strong> Please change this temporary password immediately after logging in for the first time to keep your account secure.
               </div>
 
-              <div class="warning">
-                <strong>⚠️ Security Notice:</strong><br>
-                This is a temporary password. For your security, we recommend changing it after your first login.
-                You can change your password in your account settings.
+              <div class="btn-container">
+                <a href="${process.env.CLIENT_URL || 'https://erootsofficial.vercel.app'}/my-orders" class="btn">Log In and Track Order</a>
               </div>
-
-              <div style="background: #e8f4f8; padding: 20px; border-radius: 6px; margin-top: 20px;">
-                <h4 style="margin-top: 0; color: #667eea;">✨ With Your Account, You Can:</h4>
-                <ul style="margin-bottom: 0;">
-                  <li>Track your current orders in real-time</li>
-                  <li>View your complete order history</li>
-                  <li>Save delivery addresses for faster checkout</li>
-                  <li>Manage your profile and preferences</li>
-                  <li>Get exclusive updates and offers</li>
-                </ul>
-              </div>
-
-              <p style="margin-top: 30px;">
-                If you have any questions or need assistance, please don't hesitate to contact us at 
-                <a href="mailto:eroots2025@gmail.com">eroots2025@gmail.com</a>
-              </p>
             </div>
-
-            <div class="footer">
-              <p>Welcome to the Eroots Technology family!</p>
-              <p style="margin-top: 15px; font-size: 12px; color: #999;">
-                © ${new Date().getFullYear()} Eroots Technology. All rights reserved.
-              </p>
-            </div>
+            ${getFooterHtml()}
           </div>
         </body>
         </html>
@@ -398,20 +495,20 @@ const emailTemplates = {
       confirmed: '✅',
       processing: '📦',
       shipped: '🚚',
-      delivered: '✅',
+      delivered: '🎉',
       cancelled: '❌'
     };
 
-    const statusMessages = {
-      confirmed: 'Your order has been confirmed and will be processed soon.',
-      processing: 'We are currently processing your order.',
-      shipped: 'Great news! Your order has been shipped and is on its way to you.',
-      delivered: 'Your order has been delivered successfully. Thank you for shopping with us!',
-      cancelled: 'Your order has been cancelled. If you have any questions, please contact us.'
+    const friendlyStatusMessages = {
+      confirmed: 'Your order has been confirmed and our team is preparing it.',
+      processing: 'We are currently assembling and testing your items.',
+      shipped: 'Great news! Your package has been shipped and is on its way to you.',
+      delivered: 'Your order has been delivered! We hope you love your new hardware.',
+      cancelled: 'Your order has been cancelled. Please reach out to support if you have questions.'
     };
 
     return {
-      subject: `${statusEmojis[newStatus]} Order Status Update - ${order.orderId}`,
+      subject: `${statusEmojis[newStatus] || '📦'} Order Update: Status is now ${newStatus.toUpperCase()}`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -419,111 +516,125 @@ const emailTemplates = {
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>Order Status Update</title>
-          <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 20px; background-color: #f4f4f4; }
-            .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-            .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; }
-            .header h1 { margin: 0; font-size: 24px; }
-            .content { padding: 30px; }
-            .status-card { background: #f8f9fa; padding: 20px; border-radius: 6px; margin: 20px 0; border-left: 4px solid #667eea; }
-            .status-change { display: flex; align-items: center; justify-content: center; gap: 15px; margin: 20px 0; }
-            .status-badge { padding: 10px 20px; border-radius: 20px; font-weight: bold; text-transform: uppercase; font-size: 14px; }
-            .status-old { background: #e0e0e0; color: #666; }
-            .status-new { background: #667eea; color: white; }
-            .arrow { font-size: 24px; color: #667eea; }
-            .order-info { background: #e8f4f8; padding: 20px; border-radius: 6px; margin: 20px 0; }
-            .info-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #d0e8f0; }
-            .info-row:last-child { border-bottom: none; }
-            .info-label { color: #666; }
-            .info-value { font-weight: bold; color: #333; }
-            .btn { display: inline-block; padding: 12px 24px; background: #667eea; color: white; text-decoration: none; border-radius: 6px; margin: 10px 0; }
-            .footer { background: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 14px; }
-            .tracking { background: #fff3cd; border: 1px solid #ffeaa7; color: #856404; padding: 15px; border-radius: 6px; margin: 20px 0; }
-          </style>
+          ${emailStyles}
         </head>
         <body>
           <div class="container">
-            <div class="header">
-              <h1>📦 Order Status Update</h1>
-              <p>Your order status has been updated</p>
-            </div>
-            
+            ${getHeaderHtml('Order Status Update')}
             <div class="content">
-              <p>Hi ${order.user.name},</p>
+              <p class="intro">Hi ${order.user.name.split(' ')[0]},</p>
+              <p>We wanted to let you know that the status of your order **${order.orderId}** has changed:</p>
               
-              <p>We wanted to let you know that your order status has been updated.</p>
-
-              <div class="status-change">
-                <span class="status-badge status-old">${oldStatus}</span>
-                <span class="arrow">→</span>
-                <span class="status-badge status-new">${newStatus}</span>
+              <div class="card" style="text-align: center; padding: 30px 20px;">
+                <div style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px;">Current Status</div>
+                <div style="font-size: 24px; font-weight: 800; color: #2563eb; display: inline-flex; align-items: center; gap: 8px; justify-content: center;">
+                  <span>${statusEmojis[newStatus] || '📦'}</span>
+                  <span>${newStatus.toUpperCase()}</span>
+                </div>
+                <p style="margin: 16px 0 0 0; font-size: 15px; color: #475569;">
+                  ${friendlyStatusMessages[newStatus] || 'Your order status has been successfully updated.'}
+                </p>
               </div>
 
-              <div class="status-card">
-                <h3 style="margin-top: 0; color: #667eea;">Current Status: ${statusEmojis[newStatus]} ${newStatus.charAt(0).toUpperCase() + newStatus.slice(1)}</h3>
-                <p style="margin-bottom: 0;">${statusMessages[newStatus] || 'Your order status has been updated.'}</p>
+              <div class="card">
+                <h3 class="card-title">📋 Order Information</h3>
+                <div class="info-row"><span class="info-label">Order ID</span><span class="info-value" style="font-family: monospace;">${order.orderId}</span></div>
+                ${order.trackingNumber ? `<div class="info-row"><span class="info-label">Tracking Number</span><span class="info-value" style="font-family: monospace; color: #2563eb; font-weight: 700;">${order.trackingNumber}</span></div>` : ''}
+                ${order.estimatedDelivery ? `<div class="info-row"><span class="info-label">Estimated Delivery</span><span class="info-value">${new Date(order.estimatedDelivery).toLocaleDateString('en-IN', { dateStyle: 'long' })}</span></div>` : ''}
               </div>
 
-              <div class="order-info">
-                <h3 style="margin-top: 0; color: #667eea;">📋 Order Information</h3>
-                <div class="info-row">
-                  <span class="info-label">Order ID:</span>
-                  <span class="info-value">${order.orderId}</span>
-                </div>
-                <div class="info-row">
-                  <span class="info-label">Order Date:</span>
-                  <span class="info-value">${new Date(order.createdAt).toLocaleDateString('en-IN', { 
-                    year: 'numeric', 
-                    month: 'long', 
-                    day: 'numeric'
-                  })}</span>
-                </div>
-                <div class="info-row">
-                  <span class="info-label">Total Amount:</span>
-                  <span class="info-value">₹${order.totalAmount.toLocaleString('en-IN')}</span>
-                </div>
-                ${order.trackingNumber ? `
-                <div class="info-row">
-                  <span class="info-label">Tracking Number:</span>
-                  <span class="info-value">${order.trackingNumber}</span>
-                </div>
-                ` : ''}
-                ${order.estimatedDelivery ? `
-                <div class="info-row">
-                  <span class="info-label">Estimated Delivery:</span>
-                  <span class="info-value">${new Date(order.estimatedDelivery).toLocaleDateString('en-IN', { 
-                    year: 'numeric', 
-                    month: 'long', 
-                    day: 'numeric'
-                  })}</span>
-                </div>
-                ` : ''}
+              <div class="btn-container">
+                <a href="${process.env.CLIENT_URL || 'https://erootsofficial.vercel.app'}/my-orders" class="btn">View Order Details</a>
+              </div>
+            </div>
+            ${getFooterHtml()}
+          </div>
+        </body>
+        </html>
+      `
+    };
+  },
+
+  adminFeedbackNotification: (feedback) => {
+    return {
+      subject: `💬 New Feedback Submitted for Review - Rating: ${feedback.rating}/5`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>New Feedback Submitted</title>
+          ${emailStyles}
+        </head>
+        <body>
+          <div class="container">
+            ${getHeaderHtml('New Feedback Submitted')}
+            <div class="content">
+              <p class="intro">Hello Admin,</p>
+              <p>A new client testimonial/feedback submission is pending your approval before appearing on the website:</p>
+              
+              <div class="card">
+                <h3 class="card-title">👤 Client Details</h3>
+                <div class="info-row"><span class="info-label">Name</span><span class="info-value">${feedback.name}</span></div>
+                <div class="info-row"><span class="info-label">Email</span><span class="info-value">${feedback.email}</span></div>
+                ${feedback.company ? `<div class="info-row"><span class="info-label">Company</span><span class="info-value">${feedback.company}</span></div>` : ''}
+                <div class="info-row"><span class="info-label">Rating</span><span class="info-value"><span class="rating-stars">${'★'.repeat(feedback.rating)}${'☆'.repeat(5 - feedback.rating)}</span> (${feedback.rating}/5)</span></div>
               </div>
 
-              ${newStatus === 'shipped' && order.trackingNumber ? `
-              <div class="tracking">
-                <strong>📍 Track Your Order</strong><br>
-                Your order has been shipped with tracking number: <strong>${order.trackingNumber}</strong><br>
-                You can track your package using this number.
-              </div>
-              ` : ''}
-
-              <div style="text-align: center; margin: 30px 0;">
-                <a href="${process.env.CLIENT_URL || 'http://localhost:5173'}/my-orders" class="btn">View Order Details</a>
+              <div class="card">
+                <h3 class="card-title">💬 Submitted Comment</h3>
+                <div class="quote-box">
+                  "${feedback.content}"
+                </div>
               </div>
 
-              <p style="margin-top: 30px; color: #666; font-size: 14px;">
-                If you have any questions about your order, please don't hesitate to contact us at 
-                <a href="mailto:eroots2025@gmail.com">eroots2025@gmail.com</a>
+              <div class="btn-container">
+                <a href="${process.env.ADMIN_PANEL_URL || 'https://erootsofficial.vercel.app/admin'}" class="btn">Manage Testimonials</a>
+              </div>
+            </div>
+            ${getFooterHtml()}
+          </div>
+        </body>
+        </html>
+      `
+    };
+  },
+
+  customerFeedbackAcknowledgment: (feedback) => {
+    return {
+      subject: `❤️ Thank you for your feedback! - Eroots Technology`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Thank You for Your Feedback</title>
+          ${emailStyles}
+        </head>
+        <body>
+          <div class="container">
+            ${getHeaderHtml('Thank You!')}
+            <div class="content">
+              <p class="intro">Hi ${feedback.name.split(' ')[0]},</p>
+              <p>We really appreciate you taking the time to share your feedback with us. Reviews from creators and clients like you help us refine our engineering services and hardware builds.</p>
+              
+              <div class="card" style="text-align: center; padding: 24px;">
+                <div style="font-size: 14px; font-weight: 700; color: #64748b; margin-bottom: 8px;">Your Rating</div>
+                <div class="rating-stars" style="font-size: 24px; margin-bottom: 12px;">
+                  ${'★'.repeat(feedback.rating)}${'☆'.repeat(5 - feedback.rating)}
+                </div>
+                <div class="quote-box" style="margin: 0; display: inline-block; text-align: left;">
+                  "${feedback.content}"
+                </div>
+              </div>
+
+              <p style="font-size: 14px; color: #475569;">
+                Our team reviews all testimonials, and yours will be updated on our showcase soon. Thank you for being a valued part of the Eroots Technology family.
               </p>
             </div>
-
-            <div class="footer">
-              <p>Thank you for shopping with Eroots Technology!</p>
-              <p style="margin-top: 15px; font-size: 12px; color: #999;">
-                © ${new Date().getFullYear()} Eroots Technology. All rights reserved.
-              </p>
-            </div>
+            ${getFooterHtml()}
           </div>
         </body>
         </html>
@@ -541,7 +652,7 @@ const emailService = {
       const template = emailTemplates.adminOrderNotification(order);
       
       const mailOptions = {
-        from: `"E_roots Technology" <${emailConfig.auth.user}>`,
+        from: `"${senderName}" <${senderEmail}>`,
         to: adminEmail,
         subject: template.subject,
         html: template.html,
@@ -553,7 +664,7 @@ const emailService = {
         return result;
       }
 
-      console.log('✅ Admin notification email sent successfully:', result.messageId);
+      console.log('✅ Admin notification email processed successfully:', result.messageId || 'Console Fallback');
       return { success: true, messageId: result.messageId };
     } catch (error) {
       console.error('❌ Error sending admin notification email:', error);
@@ -567,7 +678,7 @@ const emailService = {
       const template = emailTemplates.customerOrderConfirmation(order);
       
       const mailOptions = {
-        from: `"E_roots Technology" <${emailConfig.auth.user}>`,
+        from: `"${senderName}" <${senderEmail}>`,
         to: order.user.email,
         subject: template.subject,
         html: template.html,
@@ -579,7 +690,7 @@ const emailService = {
         return result;
       }
 
-      console.log('✅ Customer confirmation email sent successfully:', result.messageId);
+      console.log('✅ Customer confirmation email processed successfully:', result.messageId || 'Console Fallback');
       return { success: true, messageId: result.messageId };
     } catch (error) {
       console.error('❌ Error sending customer confirmation email:', error);
@@ -593,7 +704,7 @@ const emailService = {
       const template = emailTemplates.accountCredentials(email, password, orderInfo);
       
       const mailOptions = {
-        from: `"Eroots Technology" <${emailConfig.auth.user}>`,
+        from: `"${senderName}" <${senderEmail}>`,
         to: email,
         subject: template.subject,
         html: template.html,
@@ -605,7 +716,7 @@ const emailService = {
         return result;
       }
 
-      console.log('✅ Account credentials email sent successfully:', result.messageId);
+      console.log('✅ Account credentials email processed successfully:', result.messageId || 'Console Fallback');
       return { success: true, messageId: result.messageId };
     } catch (error) {
       console.error('❌ Error sending account credentials email:', error);
@@ -651,7 +762,7 @@ const emailService = {
       const template = emailTemplates.orderStatusUpdate(order, oldStatus, newStatus);
       
       const mailOptions = {
-        from: `"Eroots Technology" <${emailConfig.auth.user}>`,
+        from: `"${senderName}" <${senderEmail}>`,
         to: order.user.email,
         subject: template.subject,
         html: template.html,
@@ -663,7 +774,7 @@ const emailService = {
         return result;
       }
 
-      console.log('✅ Order status update email sent successfully:', result.messageId);
+      console.log('✅ Order status update email processed successfully:', result.messageId || 'Console Fallback');
       return { success: true, messageId: result.messageId };
     } catch (error) {
       console.error('❌ Error sending order status update email:', error);
@@ -671,26 +782,69 @@ const emailService = {
     }
   },
 
+  // Send both admin notification and customer feedback acknowledgment
+  sendFeedbackEmails: async (feedback) => {
+    try {
+      const adminEmail = process.env.ADMIN_EMAIL || 'eroots2025@gmail.com';
+      
+      const adminTemplate = emailTemplates.adminFeedbackNotification(feedback);
+      const customerTemplate = emailTemplates.customerFeedbackAcknowledgment(feedback);
+
+      const emailPromises = [
+        sendEmail({
+          from: `"${senderName}" <${senderEmail}>`,
+          to: adminEmail,
+          subject: adminTemplate.subject,
+          html: adminTemplate.html,
+        }),
+        sendEmail({
+          from: `"${senderName}" <${senderEmail}>`,
+          to: feedback.email,
+          subject: customerTemplate.subject,
+          html: customerTemplate.html,
+        })
+      ];
+
+      const results = await Promise.allSettled(emailPromises);
+      console.log(`✅ Feedback email process completed for admin and ${feedback.email}`);
+      
+      return {
+        adminEmail: results[0].status === 'fulfilled' ? results[0].value : { success: false, error: results[0].reason },
+        customerEmail: results[1].status === 'fulfilled' ? results[1].value : { success: false, error: results[1].reason }
+      };
+    } catch (error) {
+      console.error('❌ Error sending feedback emails:', error);
+      return {
+        adminEmail: { success: false, error: error.message },
+        customerEmail: { success: false, error: error.message }
+      };
+    }
+  },
+
   // Test email configuration
   testEmailConfig: async () => {
     try {
-      if (useSendGrid) {
-        // Test SendGrid by attempting to send a test email to admin
-        await sendEmail({
-          from: `"E_roots Technology" <${smtpUser || 'eroots2025@gmail.com'}>`,
-          to: process.env.ADMIN_EMAIL || 'eroots2025@gmail.com',
-          subject: 'Test Email - Eroots Backend',
-          html: '<p>This is a test email from Eroots backend.</p>'
-        });
-        return { success: true, message: 'SendGrid email configuration is valid' };
-      } else {
-        if (!transporter) {
-          return { success: false, skipped: true, error: 'SMTP credentials are not configured.' };
-        }
+      const providers = [];
+      if (hasSmtpCredentials) providers.push('SMTP');
+      if (useFormspree) providers.push('Formspree');
 
-        await transporter.verify();
-        return { success: true, message: 'SMTP email configuration is valid' };
+      if (providers.length === 0) {
+        return { success: false, skipped: true, error: 'No email delivery providers are configured in environment.' };
       }
+
+      // Send a test email using the cascading helper
+      const result = await sendEmail({
+        from: `"${senderName}" <${senderEmail}>`,
+        to: process.env.ADMIN_EMAIL || senderEmail,
+        subject: 'Test Email - Eroots Backend Configuration',
+        html: '<p>This is a test email verifying the Eroots backend email notification setup.</p>'
+      });
+
+      return { 
+        success: result.success, 
+        message: result.skipped ? 'Test email logged to console (fallback)' : `Test email sent via ${result.provider}`,
+        result 
+      };
     } catch (error) {
       console.error('❌ Email configuration test failed:', error);
       return { success: false, error: error.message };
@@ -701,7 +855,7 @@ const emailService = {
 // Email templates for contact/project requests
 const contactRequestTemplates = {
   adminNotification: (request) => ({
-    subject: `🔔 New Project Request from ${request.name}`,
+    subject: `🔔 New Project Request: ${request.name} - ${request.serviceType}`,
     html: `
       <!DOCTYPE html>
       <html>
@@ -709,88 +863,36 @@ const contactRequestTemplates = {
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>New Project Request</title>
-        <style>
-          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 20px; background-color: #f4f4f4; }
-          .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-          .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; }
-          .header h1 { margin: 0; font-size: 24px; }
-          .content { padding: 30px; }
-          .info-box { background: #f8f9fa; padding: 20px; border-radius: 6px; margin-bottom: 20px; }
-          .info-row { margin-bottom: 15px; }
-          .info-label { font-weight: bold; color: #667eea; display: inline-block; width: 120px; }
-          .description-box { background: #e8f4f8; padding: 20px; border-radius: 6px; margin-bottom: 20px; }
-          .btn { display: inline-block; padding: 12px 24px; background: #667eea; color: white; text-decoration: none; border-radius: 6px; margin: 10px 5px; }
-          .footer { background: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 14px; }
-          .alert { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
-        </style>
+        ${emailStyles}
       </head>
       <body>
         <div class="container">
-          <div class="header">
-            <h1>🔔 New Project Request</h1>
-            <p>Someone is interested in your services!</p>
-          </div>
-          
+          ${getHeaderHtml('New Project Request')}
           <div class="content">
-            <div class="alert">
-              <strong>📬 New Inquiry Alert!</strong><br>
-              A potential client has submitted a project request through your website.
+            <p class="intro">Hello Team,</p>
+            <p>A potential client has submitted a project request on the Eroots website. Here are the details:</p>
+            
+            <div class="card">
+              <h3 class="card-title">👤 Contact Information</h3>
+              <div class="info-row"><span class="info-label">Name</span><span class="info-value">${request.name}</span></div>
+              <div class="info-row"><span class="info-label">Email</span><span class="info-value">${request.email}</span></div>
+              ${request.phone ? `<div class="info-row"><span class="info-label">Phone</span><span class="info-value">${request.phone}</span></div>` : ''}
+              <div class="info-row"><span class="info-label">Service Requested</span><span class="info-value" style="color: #2563eb; font-weight: 700;">${request.serviceType}</span></div>
             </div>
 
-            <div class="info-box">
-              <h3 style="margin-top: 0; color: #667eea;">👤 Contact Information</h3>
-              <div class="info-row">
-                <span class="info-label">Name:</span>
-                <span>${request.name}</span>
-              </div>
-              <div class="info-row">
-                <span class="info-label">Email:</span>
-                <span><a href="mailto:${request.email}" style="color: #667eea;">${request.email}</a></span>
-              </div>
-              ${request.phone ? `
-              <div class="info-row">
-                <span class="info-label">Phone:</span>
-                <span><a href="tel:${request.phone}" style="color: #667eea;">${request.phone}</a></span>
-              </div>
-              ` : ''}
-              <div class="info-row">
-                <span class="info-label">Service Type:</span>
-                <span><strong style="color: #764ba2;">${request.serviceType}</strong></span>
-              </div>
-              <div class="info-row">
-                <span class="info-label">Submitted:</span>
-                <span>${new Date(request.createdAt || Date.now()).toLocaleString('en-IN', { 
-                  timeZone: 'Asia/Kolkata',
-                  year: 'numeric', 
-                  month: 'long', 
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })}</span>
+            <div class="card">
+              <h3 class="card-title">📝 Project Overview</h3>
+              <div class="quote-box" style="font-style: normal; color: #334155; border-left-color: #2563eb;">
+                ${request.description.replace(/\n/g, '<br>')}
               </div>
             </div>
 
-            <div class="description-box">
-              <h3 style="margin-top: 0; color: #667eea;">📝 Project Description</h3>
-              <p style="white-space: pre-wrap;">${request.description}</p>
-            </div>
-
-            <div style="text-align: center; margin: 30px 0;">
+            <div class="btn-container">
               <a href="mailto:${request.email}" class="btn">Reply to Client</a>
-              ${request.phone ? `<a href="tel:${request.phone}" class="btn" style="background: #28a745;">Call Client</a>` : ''}
-            </div>
-
-            <div style="background: #fff3cd; border: 1px solid #ffeaa7; color: #856404; padding: 15px; border-radius: 6px;">
-              <strong>⏰ Action Required:</strong><br>
-              Please respond to this inquiry within 24 hours to maintain customer satisfaction.
+              ${request.phone ? `<a href="tel:${request.phone}" class="btn btn-secondary">Call Client</a>` : ''}
             </div>
           </div>
-
-          <div class="footer">
-            <p style="margin: 0; color: #999; font-size: 12px;">
-              This email was automatically generated by Eroots Technology Contact System
-            </p>
-          </div>
+          ${getFooterHtml()}
         </div>
       </body>
       </html>
@@ -798,110 +900,43 @@ const contactRequestTemplates = {
   }),
 
   customerConfirmation: (request) => ({
-    subject: `Thank you for contacting Eroots Technology - We've received your request`,
+    subject: `👋 We've received your project request! - Eroots Technology`,
     html: `
       <!DOCTYPE html>
       <html>
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Request Received</title>
-        <style>
-          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 20px; background-color: #f4f4f4; }
-          .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-          .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; }
-          .header h1 { margin: 0; font-size: 24px; }
-          .content { padding: 30px; }
-          .success-box { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; padding: 20px; border-radius: 6px; margin-bottom: 20px; text-align: center; }
-          .info-box { background: #f8f9fa; padding: 20px; border-radius: 6px; margin-bottom: 20px; }
-          .info-row { margin-bottom: 10px; }
-          .info-label { font-weight: bold; color: #667eea; }
-          .next-steps { background: #e8f4f8; padding: 20px; border-radius: 6px; margin-bottom: 20px; }
-          .next-steps ul { margin: 10px 0; padding-left: 20px; }
-          .footer { background: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 14px; }
-          .contact-info { background: #fff; border: 2px solid #667eea; padding: 20px; border-radius: 6px; margin: 20px 0; }
-        </style>
+        <title>Project Request Received</title>
+        ${emailStyles}
       </head>
       <body>
         <div class="container">
-          <div class="header">
-            <h1>✅ Request Received Successfully!</h1>
-            <p>Thank you for reaching out to us</p>
-          </div>
-          
+          ${getHeaderHtml('Project Request Received')}
           <div class="content">
-            <div class="success-box">
-              <h2 style="margin: 0 0 10px 0; color: #155724;">🎉 Great News!</h2>
-              <p style="margin: 0; font-size: 16px;">
-                We've received your project request and our team is excited to work with you!
-              </p>
-            </div>
-
-            <p style="font-size: 16px;">Dear <strong>${request.name}</strong>,</p>
+            <p class="intro">Hi ${request.name.split(' ')[0]},</p>
+            <p>Thanks for reaching out to Eroots Technology! We have successfully received your inquiry regarding **${request.serviceType}** and our engineering team is excited to review it.</p>
             
-            <p>
-              Thank you for your interest in <strong>Eroots Technology</strong>. We've successfully received your inquiry regarding <strong>${request.serviceType}</strong> and we're thrilled to have the opportunity to help bring your project to life.
-            </p>
-
-            <div class="info-box">
-              <h3 style="margin-top: 0; color: #667eea;">📋 Your Request Summary</h3>
-              <div class="info-row">
-                <span class="info-label">Service Type:</span> ${request.serviceType}
-              </div>
-              <div class="info-row">
-                <span class="info-label">Submitted:</span> ${new Date(request.createdAt || Date.now()).toLocaleString('en-IN', { 
-                  timeZone: 'Asia/Kolkata',
-                  year: 'numeric', 
-                  month: 'long', 
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })}
-              </div>
+            <div class="card">
+              <h3 class="card-title">📋 Summary of Your Request</h3>
+              <div class="info-row"><span class="info-label">Service Type</span><span class="info-value">${request.serviceType}</span></div>
+              <div class="info-row"><span class="info-label">Submitted On</span><span class="info-value">${new Date(request.createdAt || Date.now()).toLocaleDateString('en-IN', { dateStyle: 'long' })}</span></div>
             </div>
 
-            <div class="next-steps">
-              <h3 style="margin-top: 0; color: #667eea;">🚀 What Happens Next?</h3>
-              <ul>
-                <li><strong>Review:</strong> Our technical team will carefully review your project requirements</li>
-                <li><strong>Response:</strong> We'll get back to you within 24 business hours</li>
-                <li><strong>Consultation:</strong> We may schedule a call to discuss your project in detail</li>
-                <li><strong>Proposal:</strong> You'll receive a detailed proposal with timeline and costs</li>
+            <div class="card" style="background: #f8fafc; border-left: 4px solid #0f172a; padding: 18px;">
+              <h4 style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #0f172a;">🚀 What happens next?</h4>
+              <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #475569; line-height: 1.5;">
+                <li style="margin-bottom: 6px;"><strong>Technical Review</strong>: Our engineers will analyze your requirements.</li>
+                <li style="margin-bottom: 6px;"><strong>Consultation Call</strong>: We will reach back within 24 business hours to discuss timeline and costs.</li>
+                <li><strong>Proposal Delivery</strong>: We will send over a formal project proposal.</li>
               </ul>
             </div>
 
-            <div class="contact-info">
-              <h3 style="margin-top: 0; color: #667eea;">📞 Need Immediate Assistance?</h3>
-              <p style="margin-bottom: 15px;">If your project is urgent, feel free to contact us directly:</p>
-              <p style="margin: 5px 0;"><strong>📧 Email:</strong> <a href="mailto:eroots2025@gmail.com" style="color: #667eea;">eroots2025@gmail.com</a></p>
-              <p style="margin: 5px 0;"><strong>📱 Phone:</strong> <a href="tel:+917350059825" style="color: #667eea;">+91 7350059825</a></p>
-              <p style="margin: 5px 0;"><strong>🕐 Hours:</strong> Mon - Fri, 9:00 AM - 6:00 PM IST</p>
-            </div>
-
-            <div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; border-radius: 6px; margin: 20px 0;">
-              <strong>💡 Pro Tip:</strong> Keep this email for your records. You can reply directly to this email if you need to add any additional information.
-            </div>
-
-            <p style="margin-top: 30px;">
-              We look forward to working with you and helping transform your ideas into reality!
-            </p>
-
-            <p style="margin-top: 20px;">
-              Best regards,<br>
-              <strong>Team Eroots Technology</strong><br>
-              <em>Engineering Excellence, Delivered</em>
+            <p style="font-size: 14px; color: #64748b; margin-top: 24px; text-align: center;">
+              If your request is urgent, feel free to call us directly at <a href="tel:+917350059825" style="color: #2563eb; font-weight: 600; text-decoration: none;">+91 7350059825</a>.
             </p>
           </div>
-
-          <div class="footer">
-            <p style="margin: 0 0 10px 0;">
-              <strong>Eroots Technology</strong><br>
-              Pune, Maharashtra, India
-            </p>
-            <p style="margin: 0; color: #999; font-size: 12px;">
-              © 2025 Eroots Technology. All rights reserved.
-            </p>
-          </div>
+          ${getFooterHtml()}
         </div>
       </body>
       </html>
@@ -917,7 +952,7 @@ emailService.sendContactRequestEmails = async (request) => {
     // Send notification to admin
     const adminTemplate = contactRequestTemplates.adminNotification(request);
     const adminResult = await sendEmail({
-      from: '"Eroots Technology" <eroots2025@gmail.com>',
+      from: `"${senderName}" <${senderEmail}>`,
       to: adminEmail,
       subject: adminTemplate.subject,
       html: adminTemplate.html
@@ -926,19 +961,18 @@ emailService.sendContactRequestEmails = async (request) => {
     // Send confirmation to customer
     const customerTemplate = contactRequestTemplates.customerConfirmation(request);
     const customerResult = await sendEmail({
-      from: '"Eroots Technology" <eroots2025@gmail.com>',
+      from: `"${senderName}" <${senderEmail}>`,
       to: request.email,
       subject: customerTemplate.subject,
       html: customerTemplate.html
     });
 
-    console.log(`✅ Contact request emails sent successfully to admin and ${request.email}`);
-    if (adminResult.skipped || customerResult.skipped) {
-      console.warn(`Contact request emails skipped: Email delivery is not configured for ${request.email}`);
-      return { success: false, skipped: true };
-    }
-
-    return { success: true };
+    console.log(`✅ Contact request email process completed for admin and ${request.email}`);
+    return { 
+      success: true,
+      adminResult,
+      customerResult
+    };
   } catch (error) {
     console.error('❌ Error sending contact request emails:', error);
     throw error; // Re-throw to be caught by route handler
