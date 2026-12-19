@@ -72,7 +72,7 @@ const Checkout: React.FC = () => {
       setUserInfo((prev) => ({
         ...prev,
         [parent]: {
-          ...(prev[parent as keyof UserInfo] as Record<string, string>),
+          ...(prev[parent as keyof UserInfo] as unknown as Record<string, string>),
           [child]: value,
         },
       }))

@@ -193,31 +193,31 @@ const PrototypingSimulation = () => {
   )
 }
 
+const ASSEMBLY_MESSAGES = [
+  'Initializing compiler...',
+  'Found target: ESP32-S3 (Xtensa LX7)',
+  'Compiling main.cpp [==========] 100%',
+  'Linking target binary: build/firmware.bin',
+  'Writing flash memory at 0x1000...',
+  'Writing flash memory at 0x8000...',
+  'Flashing complete. Resetting chip...',
+  '--- Booting Device ---',
+  '[OK] RTOS Scheduler Started',
+  '[OK] Network connection established',
+  '[OK] Peripheral initializations complete',
+  'Firmware running smoothly.'
+]
+
 const AssemblySimulation = () => {
   const [logs, setLogs] = useState<string[]>([])
   const terminalContainerRef = useRef<HTMLDivElement>(null)
 
-  const messages = [
-    'Initializing compiler...',
-    'Found target: ESP32-S3 (Xtensa LX7)',
-    'Compiling main.cpp [==========] 100%',
-    'Linking target binary: build/firmware.bin',
-    'Writing flash memory at 0x1000...',
-    'Writing flash memory at 0x8000...',
-    'Flashing complete. Resetting chip...',
-    '--- Booting Device ---',
-    '[OK] RTOS Scheduler Started',
-    '[OK] Network connection established',
-    '[OK] Peripheral initializations complete',
-    'Firmware running smoothly.'
-  ]
-
   useEffect(() => {
     let index = 0
     const interval = setInterval(() => {
-      setLogs((prev) => [...prev, messages[index]])
+      setLogs((prev) => [...prev, ASSEMBLY_MESSAGES[index]])
       index++
-      if (index >= messages.length) {
+      if (index >= ASSEMBLY_MESSAGES.length) {
         clearInterval(interval)
         setTimeout(() => {
           setLogs([])
