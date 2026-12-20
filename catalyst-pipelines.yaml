@@ -1,0 +1,26 @@
+version: 1
+
+runners:
+  standard:
+    config-id: 2
+
+jobs:
+  deploy-backend:
+    steps:
+      - cd backend
+      - npm ci --omit=dev
+      - cd ..
+      - npm install -g zcatalyst-cli@latest
+      - >-
+        catalyst deploy appsail
+        --name eroots-backend
+        --build-path backend
+        --stack node22
+        --command "node server.js"
+        --token << env.CATALYST_TOKEN >>
+        --verbose
+
+stages:
+  - name: deploy
+    jobs:
+      - deploy-backend
