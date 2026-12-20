@@ -31,7 +31,7 @@ const allowedOrigins = process.env.CORS_ORIGIN
 
 console.log('CORS allowed origins:', allowedOrigins);
 
-app.use(cors({
+const corsOptions = {
   origin: function(origin, callback) {
     console.log('CORS check - Request from origin:', origin);
     
@@ -47,8 +47,12 @@ app.use(cors({
       callback(new Error('Not allowed by CORS'));
     }
   },
-  credentials: true
-}));
+  credentials: true,
+  preflightContinue: true
+};
+
+app.use(cors(corsOptions));
+app.options('/api/*', (req, res) => res.sendStatus(204));
 
 // Rate limiting - more lenient for development, stricter for production
 const limiter = rateLimit({

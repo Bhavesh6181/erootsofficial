@@ -43,9 +43,9 @@ jobs:
       - cd backend && npm ci --omit=dev
       - npm install --global zcatalyst-cli@1.30.0
       - >-
-        cd backend && catalyst deploy appsail
-        --name eroots-backend
-        --build-path .
+        catalyst deploy appsail
+        --name ErootsApi
+        --build-path backend
         --stack node22
         --command "node server.js"
         --project "<< env.CATALYST_PROJECT_ID >>"
@@ -62,19 +62,6 @@ jobs:
         VITE_API_URL="<< env.VITE_API_URL >>"
         VITE_ENABLE_DEMO_FALLBACKS=false npm run build
 
-  frontend-slate-deploy:
-    steps:
-      - test -f catalyst.json || (echo 'Catalyst project metadata is missing. Link the existing Slate app to frontend/ with catalyst slate:link, then commit the generated Catalyst configuration.' && exit 1)
-      - npm install --global zcatalyst-cli@1.30.0
-      - >-
-        VITE_API_URL="<< env.VITE_API_URL >>"
-        VITE_ENABLE_DEMO_FALLBACKS=false
-        catalyst deploy --only "slate:<< env.SLATE_APP_NAME >>"
-        --project "<< env.CATALYST_PROJECT_ID >>"
-        --org "<< env.CATALYST_ORG >>"
-        --dc in
-        --token "<< env.CATALYST_TOKEN >>"
-
   post-deployment-health-checks:
     steps:
       - apt-get update && apt-get install --yes curl
@@ -82,12 +69,6 @@ jobs:
         curl --fail --silent --show-error --retry 12 --retry-delay 5
         --retry-connrefused --retry-max-time 90
         "<< env.APPSAIL_URL >>/api/health"
-      - >-
-        curl --fail --silent --show-error
-        "<< env.SLATE_URL >>/" --output /dev/null
-      - >-
-        curl --fail --silent --show-error
-        "<< env.SLATE_URL >>/services" --output /dev/null
 
 stages:
   - name: Backend Build and Validation
@@ -105,11 +86,6 @@ stages:
     image: node22
     jobs:
       - frontend-build-validation
-  - name: Frontend Slate Deployment
-    runner: medium
-    image: node22
-    jobs:
-      - frontend-slate-deploy
   - name: Post-deployment Health Checks
     runner: medium
     image: node22
