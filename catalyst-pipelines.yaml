@@ -1,26 +1,117 @@
-version: 1
+version: 1.0
+
+pipeline-when:
+  equal:
+    - << event.ref >>
+    - refs/heads/Zoho-compatibility
 
 runners:
-  standard:
+  medium:
     config-id: 2
 
+images:
+  node22:
+    image: node:22
+
 jobs:
-  deploy-backend:
+  backend-build-validation:
     steps:
-      - cd backend
-      - npm ci --omit=dev
-      - cd ..
-      - npm install -g zcatalyst-cli@latest
       - >-
-        catalyst deploy appsail
+        node -e "const c=require('./backend/app-config.json');
+        if(c.command!=='node server.js'||c.stack!=='node22'||c.memory!==256)
+        throw new Error('Unexpected AppSail command, stack, or memory setting')"
+      - >-
+        cd backend && npm ci --omit=dev &&
+        find . -path './node_modules' -prune -o -type f -name '*.js' -print0 |
+        xargs -0 -r -n1 node --check
+      - >-
+        JWT_SECRET=ci-only-jwt SESSION_SECRET=ci-only-session
+        MONGODB_URI=mongodb://127.0.0.1:27017/ci
+        X_ZOHO_CATALYST_LISTEN_PORT=5009
+        node backend/server.js > /tmp/eroots-backend.log 2>&1 &
+        server_pid=$!;
+        trap 'kill "$server_pid" 2>/dev/null || true' EXIT;
+        for attempt in $(seq 1 15); do
+          if node -e "fetch('http://127.0.0.1:5009/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then exit 0; fi;
+          sleep 1;
+        done;
+        cat /tmp/eroots-backend.log;
+        exit 1
+
+  backend-appsail-deploy:
+    steps:
+      - cd backend && npm ci --omit=dev
+      - npm install --global zcatalyst-cli@1.30.0
+      - >-
+        cd backend && catalyst deploy appsail
         --name eroots-backend
-        --build-path backend
+        --build-path .
         --stack node22
         --command "node server.js"
-        --token << env.CATALYST_TOKEN >>
-        --verbose
+        --project "<< env.CATALYST_PROJECT_ID >>"
+        --org "<< env.CATALYST_ORG >>"
+        --dc in
+        --token "<< env.CATALYST_TOKEN >>"
+
+  frontend-build-validation:
+    steps:
+      - >-
+        cd frontend && npm ci &&
+        npx tsc --noEmit -p tsconfig.json &&
+        npm run lint &&
+        VITE_API_URL="<< env.VITE_API_URL >>"
+        VITE_ENABLE_DEMO_FALLBACKS=false npm run build
+
+  frontend-slate-deploy:
+    steps:
+      - test -f catalyst.json || (echo 'Catalyst project metadata is missing. Link the existing Slate app to frontend/ with catalyst slate:link, then commit the generated Catalyst configuration.' && exit 1)
+      - npm install --global zcatalyst-cli@1.30.0
+      - >-
+        VITE_API_URL="<< env.VITE_API_URL >>"
+        VITE_ENABLE_DEMO_FALLBACKS=false
+        catalyst deploy --only "slate:<< env.SLATE_APP_NAME >>"
+        --project "<< env.CATALYST_PROJECT_ID >>"
+        --org "<< env.CATALYST_ORG >>"
+        --dc in
+        --token "<< env.CATALYST_TOKEN >>"
+
+  post-deployment-health-checks:
+    steps:
+      - apt-get update && apt-get install --yes curl
+      - >-
+        curl --fail --silent --show-error --retry 12 --retry-delay 5
+        --retry-connrefused --retry-max-time 90
+        "<< env.APPSAIL_URL >>/api/health"
+      - >-
+        curl --fail --silent --show-error
+        "<< env.SLATE_URL >>/" --output /dev/null
+      - >-
+        curl --fail --silent --show-error
+        "<< env.SLATE_URL >>/services" --output /dev/null
 
 stages:
-  - name: deploy
+  - name: Backend Build and Validation
+    runner: medium
+    image: node22
     jobs:
-      - deploy-backend
+      - backend-build-validation
+  - name: Backend AppSail Deployment
+    runner: medium
+    image: node22
+    jobs:
+      - backend-appsail-deploy
+  - name: Frontend Build and Validation
+    runner: medium
+    image: node22
+    jobs:
+      - frontend-build-validation
+  - name: Frontend Slate Deployment
+    runner: medium
+    image: node22
+    jobs:
+      - frontend-slate-deploy
+  - name: Post-deployment Health Checks
+    runner: medium
+    image: node22
+    jobs:
+      - post-deployment-health-checks
