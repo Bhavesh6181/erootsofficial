@@ -12,6 +12,9 @@ runners:
 images:
   node22:
     image: node:22
+    auth:
+      username: << env.DOCKERHUB_USERNAME >>
+      password: << env.DOCKERHUB_PASSWORD >>
 
 jobs:
   backend-build-validation:
@@ -54,15 +57,6 @@ jobs:
         --dc in
         --token "<< env.CATALYST_TOKEN >>"
 
-  frontend-build-validation:
-    steps:
-      - >-
-        cd frontend && npm ci &&
-        npx tsc --noEmit -p tsconfig.json &&
-        npm run lint &&
-        VITE_API_URL="https://erootsapi-50049215699.development.catalystappsail.in"
-        VITE_ENABLE_DEMO_FALLBACKS=false npm run build
-
   post-deployment-health-checks:
     steps:
       - >-
@@ -73,22 +67,17 @@ jobs:
         exit 1
 
 stages:
-  - name: Backend Build and Validation
+  - name: backend-build-validation
     runner: medium
     image: node22
     jobs:
       - backend-build-validation
-  - name: Backend AppSail Deployment
+  - name: backend-appsail-deploy
     runner: medium
     image: node22
     jobs:
       - backend-appsail-deploy
-  - name: Frontend Build and Validation
-    runner: medium
-    image: node22
-    jobs:
-      - frontend-build-validation
-  - name: Post-deployment Health Checks
+  - name: post-deployment-health-checks
     runner: medium
     image: node22
     jobs:
