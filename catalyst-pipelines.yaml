@@ -25,10 +25,11 @@ jobs:
         find . -path './node_modules' -prune -o -type f -name '*.js' -print0 |
         xargs -0 -r -n1 node --check
       - >-
+        cd backend;
         JWT_SECRET=ci-only-jwt SESSION_SECRET=ci-only-session
         MONGODB_URI=mongodb://127.0.0.1:27017/ci
         X_ZOHO_CATALYST_LISTEN_PORT=5009
-        node backend/server.js > /tmp/eroots-backend.log 2>&1 &
+        node server.js > /tmp/eroots-backend.log 2>&1 &
         server_pid=$!;
         trap 'kill "$server_pid" 2>/dev/null || true' EXIT;
         for attempt in $(seq 1 15); do
@@ -48,8 +49,8 @@ jobs:
         --build-path backend
         --stack node22
         --command "node server.js"
-        --project "<< env.CATALYST_PROJECT_ID >>"
-        --org "<< env.CATALYST_ORG >>"
+        --project "109394000000018001"
+        --org "60101200861"
         --dc in
         --token "<< env.CATALYST_TOKEN >>"
 
@@ -59,16 +60,17 @@ jobs:
         cd frontend && npm ci &&
         npx tsc --noEmit -p tsconfig.json &&
         npm run lint &&
-        VITE_API_URL="<< env.VITE_API_URL >>"
+        VITE_API_URL="https://erootsapi-50049215699.development.catalystappsail.in"
         VITE_ENABLE_DEMO_FALLBACKS=false npm run build
 
   post-deployment-health-checks:
     steps:
-      - apt-get update && apt-get install --yes curl
       - >-
-        curl --fail --silent --show-error --retry 12 --retry-delay 5
-        --retry-connrefused --retry-max-time 90
-        "<< env.APPSAIL_URL >>/api/health"
+        for attempt in $(seq 1 12); do
+          if node -e "fetch('https://erootsapi-50049215699.development.catalystappsail.in/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then exit 0; fi;
+          sleep 5;
+        done;
+        exit 1
 
 stages:
   - name: Backend Build and Validation
