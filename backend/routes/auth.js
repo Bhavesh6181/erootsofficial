@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const { auth } = require('../middleware/auth');
@@ -12,6 +13,15 @@ const {
 } = require('../config/appConfig');
 
 const router = express.Router();
+const validationErrors = (req) => validationResult(req).array().map(({ path, msg }) => ({ path, msg }));
+const bootstrapAuthorized = (req) => {
+  const expected = process.env.ADMIN_BOOTSTRAP_TOKEN;
+  const supplied = req.get('X-Admin-Bootstrap-Token');
+  if (!expected || expected.length < 32 || !supplied) return false;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(supplied);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
 
 router.get('/providers', (req, res) => {
   res.json({
@@ -27,10 +37,10 @@ router.get('/providers', (req, res) => {
 // Register (for creating admin user)
 router.post('/register', [
   body('email').isEmail().normalizeEmail(),
-  body('password').isLength({ min: 6 }),
+  body('password').isString().isLength({ min: 6 }).custom(value => Buffer.byteLength(value, 'utf8') <= 72),
 ], async (req, res) => {
   try {
-    if (process.env.ENABLE_ADMIN_BOOTSTRAP !== 'true') {
+    if (process.env.ENABLE_ADMIN_BOOTSTRAP !== 'true' || !bootstrapAuthorized(req)) {
       return res.status(403).json({
         success: false,
         message: 'Registration is disabled. Use the create-admin script for initial setup.'
@@ -50,7 +60,7 @@ router.post('/register', [
       return res.status(400).json({
         success: false,
         message: 'Validation failed',
-        errors: errors.array()
+        errors: validationErrors(req)
       });
     }
 
@@ -112,7 +122,7 @@ router.post('/login', [
       return res.status(400).json({
         success: false,
         message: 'Validation failed',
-        errors: errors.array()
+        errors: validationErrors(req)
       });
     }
 
@@ -197,21 +207,43 @@ router.post('/logout', auth, (req, res) => {
 
 // Google OAuth Routes (only if configured)
 if (isGoogleAuthConfigured()) {
+  const secure = process.env.NODE_ENV === 'production';
+  const stateCookie = secure ? '__Host-google-oauth-state' : 'google-oauth-state';
+  const cookieOptions = { httpOnly: true, secure, sameSite: 'lax', path: '/' };
   // Initiate Google OAuth
-  router.get('/google', passport.authenticate('google', {
-    scope: ['profile', 'email']
-  }));
+  router.get('/google', (req, res, next) => {
+    const state = crypto.randomBytes(32).toString('hex');
+    res.cookie(stateCookie, state, { ...cookieOptions, maxAge: 10 * 60 * 1000 });
+    passport.authenticate('google', { scope: ['profile', 'email'], state, session: false })(req, res, next);
+  });
+
+  const verifyGoogleState = (req, res, next) => {
+    const cookie = (req.headers.cookie || '').split(';').map(part => part.trim())
+      .find(part => part.startsWith(stateCookie + '='))?.slice(stateCookie.length + 1);
+    const state = req.query.state;
+    res.clearCookie(stateCookie, cookieOptions);
+    if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state) ||
+        !cookie || !/^[a-f0-9]{64}$/.test(cookie) ||
+        !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(cookie))) {
+      return res.redirect(`${getClientUrl().replace(/\/$/, '')}/auth/callback?error=authentication_failed`);
+    }
+    next();
+  };
 
   // Google OAuth Callback
   router.get('/google/callback', 
-    passport.authenticate('google', { session: false }),
+    verifyGoogleState,
+    passport.authenticate('google', {
+      session: false,
+      failureRedirect: `${getClientUrl().replace(/\/$/, '')}/auth/callback?error=authentication_failed`
+    }),
     async (req, res) => {
       try {
         // Generate JWT token
         const token = generateToken(req.user);
         
         // Redirect to frontend with token
-        const redirectUrl = `${getClientUrl()}/auth/callback?token=${token}`;
+        const redirectUrl = `${getClientUrl().replace(/\/$/, '')}/auth/callback#token=${encodeURIComponent(token)}`;
         res.redirect(redirectUrl);
       } catch (error) {
         console.error('Google OAuth callback error:', error);

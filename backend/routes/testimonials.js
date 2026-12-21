@@ -14,6 +14,10 @@ const normalizeTestimonial = (testimonial) => {
     status: data.status || 'approved',
   };
 };
+const publicTestimonial = (testimonial) => {
+  const { email, ...data } = normalizeTestimonial(testimonial);
+  return data;
+};
 
 // Get testimonials
 router.get('/', optionalAuth, async (req, res) => {
@@ -41,7 +45,7 @@ router.get('/', optionalAuth, async (req, res) => {
     const testimonials = await Testimonial.find(query).sort({ featured: -1, createdAt: -1 });
     res.json({
       success: true,
-      data: testimonials.map(normalizeTestimonial)
+      data: testimonials.map(isAdmin ? normalizeTestimonial : publicTestimonial)
     });
   } catch (error) {
     console.error('Error fetching testimonials:', error);
@@ -119,7 +123,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
 
     res.json({
       success: true,
-      data: normalizedTestimonial
+      data: isAdmin ? normalizedTestimonial : publicTestimonial(normalizedTestimonial)
     });
   } catch (error) {
     console.error('Error fetching testimonial:', error);

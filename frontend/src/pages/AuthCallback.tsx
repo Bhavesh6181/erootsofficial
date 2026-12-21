@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
@@ -7,13 +7,17 @@ const AuthCallback: React.FC = () => {
   const { handleGoogleCallback } = useAuth()
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const handled = useRef(false)
 
   useEffect(() => {
+    if (handled.current) return
+    handled.current = true
     const handleCallback = async () => {
       try {
-        const urlParams = new URLSearchParams(window.location.search)
+        const urlParams = new URLSearchParams(window.location.hash.slice(1))
         const token = urlParams.get('token')
-        const error = urlParams.get('error')
+        const error = new URLSearchParams(window.location.search).get('error')
+        window.history.replaceState(null, '', window.location.pathname)
 
         if (error) {
           setError('Authentication failed. Please try again.')
@@ -28,8 +32,7 @@ const AuthCallback: React.FC = () => {
           setError('No authentication token received.')
           setIsLoading(false)
         }
-      } catch (error) {
-        console.error('Auth callback error:', error)
+      } catch {
         setError('Authentication failed. Please try again.')
         setIsLoading(false)
       }

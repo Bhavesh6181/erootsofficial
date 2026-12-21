@@ -73,7 +73,7 @@ const hasInvoiceAccess = (req, order) => {
 };
 
 // Create new order (Checkout)
-router.post('/', [
+router.post('/', optionalAuth, [
   body('user.name').trim().notEmpty().withMessage('Name is required'),
   body('user.email').isEmail().normalizeEmail().withMessage('Valid email is required'),
   body('user.phone').trim().notEmpty().withMessage('Phone is required'),
@@ -176,10 +176,11 @@ router.post('/', [
     }
 
     // Find or create user account
-    userAccount = await User.findOne({ email: user.email.toLowerCase() });
+    // An email supplied at checkout does not establish account ownership.
+    userAccount = req.user || null;
     let temporaryPassword = null;
 
-    if (!userAccount && autoCreateCheckoutAccounts) {
+    if (!userAccount && autoCreateCheckoutAccounts && !await User.findOne({ email: user.email.toLowerCase() })) {
       // Optionally create a user account for guest checkout if explicitly enabled.
       temporaryPassword = crypto.randomBytes(8).toString('hex'); // Generate random password
       userAccount = new User({
@@ -192,22 +193,12 @@ router.post('/', [
       });
       await userAccount.save();
       isNewUser = true;
-      console.log('Created new user account for:', user.email);
     }
 
     // Generate unique order ID
     const orderId = generateOrderId();
 
     // Create order
-    console.log('Creating order with data:', {
-      orderId,
-      userId: userAccount?._id,
-      user,
-      items: validatedItems,
-      totalAmount: calculatedTotal,
-      paymentMethod,
-      deliveryInstructions
-    });
     
     const order = new Order({
       orderId,

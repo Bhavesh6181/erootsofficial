@@ -86,8 +86,6 @@ router.post('/', [
   body('image').trim().notEmpty(),
 ], async (req, res) => {
   try {
-    console.log('Product creation request:', req.body);
-    console.log('User:', req.user);
     
     const errors = validationResult(req);
     if (!errors.isEmpty()) {

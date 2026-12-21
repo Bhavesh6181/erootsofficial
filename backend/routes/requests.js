@@ -78,7 +78,8 @@ router.post('/', [
       });
     }
 
-    const request = new ProjectRequest(req.body);
+    const { name, email, phone, serviceType, description } = req.body;
+    const request = new ProjectRequest({ name, email, phone, serviceType, description, status: 'pending' });
     await request.save();
 
     // Send email notifications (admin + customer confirmation)

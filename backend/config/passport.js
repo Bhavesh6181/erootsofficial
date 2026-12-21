@@ -3,7 +3,6 @@ const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const User = require('../models/User');
 const { signToken } = require('./security');
 const {
-  getRoleForEmail,
   isGoogleAuthConfigured,
   normalizeEmail,
 } = require('./appConfig');
@@ -18,16 +17,16 @@ if (isGoogleAuthConfigured()) {
   }, async (accessToken, refreshToken, profile, done) => {
   try {
     const email = normalizeEmail(profile.emails?.[0]?.value);
+    const claims = profile._json || {};
+    const verified = claims.email_verified === true || claims.verified_email === true;
+    if (!profile.id || !email || !verified) {
+      return done(new Error('Google did not provide a verified identity'));
+    }
 
     // Check if user already exists with this Google ID
     let existingUser = await User.findOne({ googleId: profile.id });
     
     if (existingUser) {
-      const nextRole = getRoleForEmail(existingUser.email, existingUser.role);
-      if (existingUser.role !== nextRole) {
-        existingUser.role = nextRole;
-        await existingUser.save();
-      }
       return done(null, existingUser);
     }
     
@@ -35,15 +34,8 @@ if (isGoogleAuthConfigured()) {
     existingUser = await User.findOne({ email });
     
     if (existingUser) {
-      // Link Google account to existing user
-      existingUser.googleId = profile.id;
-      existingUser.authProvider = 'google';
-      existingUser.name = profile.displayName;
-      existingUser.profilePicture = profile.photos[0]?.value;
-      existingUser.isVerified = true; // Google accounts are pre-verified
-      existingUser.role = getRoleForEmail(email, existingUser.role);
-      await existingUser.save();
-      return done(null, existingUser);
+      // Email equality alone cannot prove ownership of the local account.
+      return done(null, false);
     }
     
     // Create new user
@@ -51,10 +43,10 @@ if (isGoogleAuthConfigured()) {
       googleId: profile.id,
       email,
       name: profile.displayName,
-      profilePicture: profile.photos[0]?.value,
+      profilePicture: profile.photos?.[0]?.value,
       authProvider: 'google',
       isVerified: true,
-      role: getRoleForEmail(email, 'user'),
+      role: 'user',
     });
     
     await newUser.save();

@@ -1,6 +1,15 @@
 const normalizeEmail = (value = '') => String(value).trim().toLowerCase();
 
 const isGoogleAuthConfigured = () => {
+  if (process.env.NODE_ENV === 'production') {
+    try {
+      const callback = new URL(process.env.GOOGLE_CALLBACK_URL);
+      const client = new URL(process.env.CLIENT_URL);
+      if (callback.protocol !== 'https:' || callback.pathname !== '/api/auth/google/callback' ||
+          callback.search || callback.hash || client.protocol !== 'https:' ||
+          client.username || client.password || callback.username || callback.password) return false;
+    } catch { return false; }
+  }
   return Boolean(
     process.env.GOOGLE_CLIENT_ID &&
     process.env.GOOGLE_CLIENT_SECRET &&
@@ -9,11 +18,11 @@ const isGoogleAuthConfigured = () => {
 };
 
 const getConfiguredAdminEmail = () => {
-  return normalizeEmail(process.env.ADMIN_EMAIL || 'eroots2025@gmail.com');
+  return normalizeEmail(process.env.ADMIN_EMAIL || '');
 };
 
 const isConfiguredAdminEmail = (email) => {
-  return normalizeEmail(email) === getConfiguredAdminEmail();
+  return Boolean(getConfiguredAdminEmail()) && normalizeEmail(email) === getConfiguredAdminEmail();
 };
 
 const getRoleForEmail = (email, fallbackRole = 'user') => {
