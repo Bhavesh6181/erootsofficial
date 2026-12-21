@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { User, AuthContextType } from '../types'
-import { api } from '../utils/api'
+import { api, API_BASE_URL } from '../utils/api'
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
@@ -57,7 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithGoogle = () => {
     // Redirect to Google OAuth
-    window.location.href = `${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/auth/google`
+    window.location.href = `${API_BASE_URL}/auth/google`
   }
 
   const handleGoogleCallback = async (token: string) => {

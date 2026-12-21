@@ -19,15 +19,20 @@ app.set('trust proxy', 1);
 app.use(helmet());
 
 // CORS configuration - support multiple origins
-const allowedOrigins = process.env.CORS_ORIGIN 
-  ? process.env.CORS_ORIGIN.split(',').map(origin => origin.trim())
-  : [
-      'http://localhost:3000', 
-      'http://localhost:5173',
-      'https://eroots.com',
-      'https://www.eroots.com',
-      'https://erootsofficial.vercel.app'
-    ];
+const configuredOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map(origin => origin.trim()).filter(Boolean)
+  : [];
+const allowedOrigins = [...new Set([
+  ...configuredOrigins,
+  ...(process.env.NODE_ENV === 'development'
+    ? ['http://localhost:3000', 'http://localhost:5173']
+    : []),
+  'https://eroots.com',
+  'https://www.eroots.com',
+  'https://erootsofficial.vercel.app',
+  'https://www.erootstech.com',
+  'https://erootswebsite-lbvmfuqx.onslate.in'
+])];
 
 console.log('CORS allowed origins:', allowedOrigins);
 
@@ -47,11 +52,15 @@ const corsOptions = {
       callback(new Error('Not allowed by CORS'));
     }
   },
-  credentials: true,
-  preflightContinue: true
+  credentials: true
 };
 
-app.use(cors(corsOptions));
+// Catalyst currently supplies CORS headers for the mapped custom domain.
+// Avoid emitting a second Allow-Origin header for that origin.
+app.use((req, res, next) => {
+  if (req.get('Origin') === 'https://www.erootstech.com') return next();
+  return cors(corsOptions)(req, res, next);
+});
 app.options('/api/*', (req, res) => res.sendStatus(204));
 
 // Rate limiting - more lenient for development, stricter for production

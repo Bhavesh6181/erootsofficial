@@ -64,5 +64,6 @@ Thumbs.db
 *~
 
 # Temporary files
+.catalystrc
 *.tmp
 *.temp

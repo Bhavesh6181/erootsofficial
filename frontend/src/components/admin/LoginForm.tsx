@@ -1,10 +1,11 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useForm } from 'react-hook-form'
 import { useAuth } from '../../contexts/AuthContext'
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react'
 import toast from 'react-hot-toast'
 import GoogleLoginButton from '../GoogleLoginButton'
+import { API_BASE_URL } from '../../utils/api'
 
 interface LoginFormData {
   email: string
@@ -17,7 +18,17 @@ interface LoginFormProps {
 
 const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
   const [showPassword, setShowPassword] = useState(false)
+  const [googleEnabled, setGoogleEnabled] = useState(false)
   const { login } = useAuth()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(`${API_BASE_URL}/auth/providers`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => setGoogleEnabled(data?.data?.google?.enabled === true))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
   
   const {
     register,
@@ -110,6 +121,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
         </motion.button>
       </form>
 
+      {googleEnabled && <>
       <div className="relative my-6">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-gray-300" />
@@ -120,6 +132,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
       </div>
 
       <GoogleLoginButton className="w-full" size="md" text="Sign in with Google" />
+      </>}
     </motion.div>
   )
 }

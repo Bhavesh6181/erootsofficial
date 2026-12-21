@@ -4,5 +4,11 @@
       "source": "backend",
       "name": "ErootsApi"
     }
+  ],
+  "slate": [
+    {
+      "name": "ErootsWebsite",
+      "source": "frontend"
+    }
   ]
 }

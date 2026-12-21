@@ -329,6 +329,11 @@ const Store: React.FC = () => {
                           <img
                             src={product.image}
                             alt={product.name}
+                            onError={(e) => {
+                              if (!e.currentTarget.src.endsWith('/images/product-placeholder.svg')) {
+                                e.currentTarget.src = '/images/product-placeholder.svg'
+                              }
+                            }}
                             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                           />
                         ) : (

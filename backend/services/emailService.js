@@ -8,6 +8,8 @@ const useFormspree = !!(process.env.FORMSPREE_URL || process.env.FORMSPREE_FORM_
 
 const senderEmail = process.env.EMAIL_FROM || process.env.SENDER_EMAIL || process.env.ADMIN_EMAIL || 'eroots2025@gmail.com';
 const senderName = process.env.EMAIL_FROM_NAME || 'Eroots Technology';
+const clientUrl = (process.env.CLIENT_URL || 'https://www.erootstech.com').replace(/\/$/, '');
+const adminPanelUrl = process.env.ADMIN_PANEL_URL || `${clientUrl}/admin`;
 
 // Email configuration for SMTP (fallback for local development)
 const emailConfig = {
@@ -132,7 +134,7 @@ const sendEmail = async (mailOptions) => {
 };
 
 // Email logo and assets configuration
-const logoUrl = `${process.env.CLIENT_URL || 'https://erootsofficial.vercel.app'}/logo.jpeg`;
+const logoUrl = `${clientUrl}/logo.jpeg`;
 
 // Shared HTML header and styling
 const emailStyles = `
@@ -374,7 +376,7 @@ const emailTemplates = {
               </div>
 
               <div class="btn-container">
-                <a href="${process.env.ADMIN_PANEL_URL || 'https://erootsofficial.vercel.app/admin'}" class="btn">View in Admin Panel</a>
+                <a href="${adminPanelUrl}" class="btn">View in Admin Panel</a>
               </div>
             </div>
             ${getFooterHtml()}
@@ -478,7 +480,7 @@ const emailTemplates = {
               </div>
 
               <div class="btn-container">
-                <a href="${process.env.CLIENT_URL || 'https://erootsofficial.vercel.app'}/my-orders" class="btn">Log In and Track Order</a>
+                <a href="${clientUrl}/my-orders" class="btn">Log In and Track Order</a>
               </div>
             </div>
             ${getFooterHtml()}
@@ -544,7 +546,7 @@ const emailTemplates = {
               </div>
 
               <div class="btn-container">
-                <a href="${process.env.CLIENT_URL || 'https://erootsofficial.vercel.app'}/my-orders" class="btn">View Order Details</a>
+                <a href="${clientUrl}/my-orders" class="btn">View Order Details</a>
               </div>
             </div>
             ${getFooterHtml()}
@@ -590,7 +592,7 @@ const emailTemplates = {
               </div>
 
               <div class="btn-container">
-                <a href="${process.env.ADMIN_PANEL_URL || 'https://erootsofficial.vercel.app/admin'}" class="btn">Manage Testimonials</a>
+                <a href="${adminPanelUrl}" class="btn">Manage Testimonials</a>
               </div>
             </div>
             ${getFooterHtml()}

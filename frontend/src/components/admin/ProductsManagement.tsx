@@ -216,7 +216,9 @@ const ProductsManagement: React.FC = () => {
                   alt={product.name}
                   className="w-full h-48 object-cover"
                   onError={(e) => {
-                    e.currentTarget.src = '/images/placeholder-product.jpg'
+                      if (!e.currentTarget.src.endsWith('/images/product-placeholder.svg')) {
+                        e.currentTarget.src = '/images/product-placeholder.svg'
+                      }
                   }}
                 />
               </div>
