@@ -1,6 +1,5 @@
 require('./config/loadEnv');
 const express = require('express');
-const mongoose = require('mongoose');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -139,7 +138,7 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  const databaseConnected = mongoose.connection.readyState === 1;
+  const databaseConnected = connectDB.isReady();
   res.status(databaseConnected ? 200 : 503).json({
     database: databaseConnected ? 'connected' : 'unavailable',
     status: databaseConnected ? 'OK' : 'unavailable',

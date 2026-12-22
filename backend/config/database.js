@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 require('./loadEnv');
 
+let initialized = false;
+
 const connectDB = async () => {
   try {
     if (process.env.NODE_ENV === 'production' && !process.env.MONGODB_URI) {
@@ -14,13 +16,15 @@ const connectDB = async () => {
       socketTimeoutMS: 45000,
     });
     
+    await require('../services/tokenRevocations').ensureIndex();
+    initialized = true;
     console.log(`MongoDB Connected: ${conn.connection.host}`);
     console.log(`Database: ${conn.connection.name}`);
     console.log(`Atlas Cluster: ${process.env.MONGODB_URI && process.env.MONGODB_URI.includes('mongodb+srv') ? 'Atlas Cloud' : 'Local'}`);
     
     // Handle connection events
     mongoose.connection.on('error', (err) => {
-      console.error('MongoDB connection error:', err);
+      console.error('MongoDB connection error:', err.name);
     });
     
     mongoose.connection.on('disconnected', () => {
@@ -39,5 +43,7 @@ const connectDB = async () => {
     process.exit(1);
   }
 };
+
+connectDB.isReady = () => initialized && mongoose.connection.readyState === 1;
 
 module.exports = connectDB;

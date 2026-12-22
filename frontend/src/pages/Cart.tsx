@@ -1,3 +1,4 @@
+import { productImageUrl } from '../utils/productImage'
 import React, { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Helmet } from 'react-helmet-async'
@@ -127,7 +128,7 @@ const Cart: React.FC = () => {
                         {/* Product Image */}
                         <div className="flex-shrink-0">
                           <img
-                            src={item.product.image}
+                            src={productImageUrl(item.product.image)}
                             alt={item.product.name}
                             className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-lg border"
                             onError={(e) => {

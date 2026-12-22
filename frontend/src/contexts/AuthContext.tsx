@@ -50,9 +50,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }
 
-  const logout = () => {
-    localStorage.removeItem('eroots-token')
-    setUser(null)
+  const logout = async () => {
+    const token = localStorage.getItem('eroots-token')
+    try {
+      if (token) await api.post('/auth/logout', {}, { headers: { Authorization: 'Bearer ' + token } })
+    } catch {
+      window.alert('Signed out on this device. Server-side logout could not be confirmed.')
+    } finally {
+      if (localStorage.getItem('eroots-token') === token) {
+        localStorage.removeItem('eroots-token')
+        setUser(null)
+      }
+    }
   }
 
   const loginWithGoogle = () => {

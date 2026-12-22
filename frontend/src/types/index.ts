@@ -133,7 +133,7 @@ export interface User {
 export interface AuthContextType {
   user: User | null
   login: (email: string, password: string) => Promise<void>
-  logout: () => void
+  logout: () => Promise<void>
   loginWithGoogle: () => void
   handleGoogleCallback: (token: string) => Promise<void>
   isLoading: boolean

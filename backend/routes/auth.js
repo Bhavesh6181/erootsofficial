@@ -5,6 +5,7 @@ const User = require('../models/User');
 const { auth } = require('../middleware/auth');
 const { passport, generateToken } = require('../config/passport');
 const { signToken } = require('../config/security');
+const revocations = require('../services/tokenRevocations');
 const {
   getClientUrl,
   getRoleForEmail,
@@ -197,12 +198,14 @@ router.get('/verify', auth, (req, res) => {
   });
 });
 
-// Logout (client-side token removal)
-router.post('/logout', auth, (req, res) => {
-  res.json({
-    success: true,
-    message: 'Logout successful'
-  });
+// Revoke only the current session token. Other sessions remain valid.
+router.post('/logout', auth, async (req, res) => {
+  try {
+    await revocations.revoke(req.authToken, req.authClaims);
+    return res.json({ success: true, message: 'Logout successful' });
+  } catch {
+    return res.status(503).json({ success: false, message: 'Logout could not be completed' });
+  }
 });
 
 // Google OAuth Routes (only if configured)

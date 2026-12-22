@@ -1,3 +1,4 @@
+import { productImageUrl, productImageFallback } from '../utils/productImage'
 import React, { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Helmet } from 'react-helmet-async'
@@ -22,9 +23,9 @@ const demoProducts: Product[] = [
     originalPrice: 550,
     discountPercentage: 13,
     category: 'microcontrollers',
-    image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&q=80',
+    image: productImageFallback,
     images: [
-      'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&q=80',
+      productImageFallback,
       'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=600&q=80',
       'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&q=80'
     ],
@@ -333,7 +334,7 @@ const ProductDetail: React.FC = () => {
 
   const images = Array.isArray(product.images) && product.images.length > 0 
     ? product.images 
-    : [product.image || 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&q=80']
+    : [product.image || productImageFallback]
 
   const hasSpecs = product.specifications && 
     typeof product.specifications === 'object' && 
@@ -391,11 +392,11 @@ const ProductDetail: React.FC = () => {
                 {/* Main Media Visualizer */}
                 <div className="aspect-video sm:aspect-square md:aspect-[4/3] xl:aspect-square w-full rounded-2xl overflow-hidden bg-slate-50 border border-slate-50 relative">
                   <img
-                    src={images[selectedImage]}
+                    src={productImageUrl(images[selectedImage])}
                     alt={nameVal}
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     onError={(e) => {
-                      e.currentTarget.src = 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&q=80'
+                      e.currentTarget.src = productImageFallback
                     }}
                   />
                   
@@ -452,11 +453,11 @@ const ProductDetail: React.FC = () => {
                         aria-label={`View component perspective ${index + 1}`}
                       >
                         <img
-                          src={image}
+                          src={productImageUrl(image)}
                           alt={`${nameVal} perspective ${index + 1}`}
                           className="w-full h-full object-cover"
                           onError={(e) => {
-                            e.currentTarget.src = 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&q=80'
+                            e.currentTarget.src = productImageFallback
                           }}
                         />
                       </button>

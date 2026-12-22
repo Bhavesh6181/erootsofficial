@@ -1,93 +1,64 @@
 const User = require('../models/User');
 const { verifyToken } = require('../config/security');
+const revocations = require('../services/tokenRevocations');
 
-const extractBearerToken = (req) => {
-  return req.header('Authorization')?.replace('Bearer ', '').trim();
+const extractBearerToken = req => {
+  const match = /^Bearer\s+([^\s]+)$/i.exec(req.header('Authorization') || '');
+  return match?.[1] || null;
 };
 
-const getUserFromToken = async (token) => {
-  const decoded = verifyToken(token);
-  return User.findById(decoded.userId);
+const getUserFromToken = async token => {
+  const claims = verifyToken(token);
+  if (!claims.userId || !Number.isFinite(claims.exp)) {
+    const error = new Error('Invalid authentication token');
+    error.name = 'JsonWebTokenError';
+    throw error;
+  }
+  if (await revocations.isRevoked(token)) {
+    const error = new Error('Token revoked');
+    error.name = 'JsonWebTokenError';
+    throw error;
+  }
+  return { user: await User.findById(claims.userId), claims };
 };
+
+const isInvalidToken = error => ['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name);
 
 const optionalAuth = async (req, res, next) => {
+  const token = extractBearerToken(req);
+  if (!token) { req.user = null; return next(); }
   try {
-    const token = extractBearerToken(req);
-    if (!token) {
-      req.user = null;
-      return next();
-    }
-
-    const user = await getUserFromToken(token);
+    const { user, claims } = await getUserFromToken(token);
     req.user = user || null;
-    next();
+    if (user) { req.authToken = token; req.authClaims = claims; }
+    return next();
   } catch (error) {
-    req.user = null;
-    next();
+    if (isInvalidToken(error)) { req.user = null; return next(); }
+    return res.status(503).json({ success: false, message: 'Authentication unavailable.' });
   }
 };
 
 const auth = async (req, res, next) => {
+  const token = extractBearerToken(req);
+  if (!token) return res.status(401).json({ success: false, message: 'Access denied. No token provided.' });
   try {
-    const token = extractBearerToken(req);
-    
-    if (!token) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Access denied. No token provided.' 
-      });
-    }
-
-    const user = await getUserFromToken(token);
-    
-    if (!user) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Invalid token. User not found.' 
-      });
-    }
-
+    const { user, claims } = await getUserFromToken(token);
+    if (!user) return res.status(401).json({ success: false, message: 'Invalid token. User not found.' });
     req.user = user;
-    next();
+    req.authToken = token;
+    req.authClaims = claims;
+    return next();
   } catch (error) {
-    if (error.name === 'JsonWebTokenError') {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Invalid token.' 
-      });
-    }
-    
-    if (error.name === 'TokenExpiredError') {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Token expired.' 
-      });
-    }
-    
-    res.status(500).json({ 
-      success: false, 
-      message: 'Token verification failed.' 
-    });
+    if (isInvalidToken(error)) return res.status(401).json({ success: false, message: 'Invalid or expired token.' });
+    return res.status(503).json({ success: false, message: 'Authentication unavailable.' });
   }
 };
 
-const adminAuth = async (req, res, next) => {
-  try {
-    await auth(req, res, () => {
-      if (req.user.role !== 'admin') {
-        return res.status(403).json({ 
-          success: false, 
-          message: 'Access denied. Admin privileges required.' 
-        });
-      }
-      next();
-    });
-  } catch (error) {
-    res.status(500).json({ 
-      success: false, 
-      message: 'Authorization failed.' 
-    });
+const adminAuth = (req, res, next) => auth(req, res, () => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Access denied. Admin privileges required.' });
   }
-};
+  return next();
+});
 
 module.exports = { auth, adminAuth, optionalAuth };

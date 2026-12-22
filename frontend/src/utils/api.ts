@@ -15,7 +15,7 @@ export { API_BASE_URL }
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('eroots-token')
-    if (token) {
+    if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`
     }
     return config
@@ -29,7 +29,7 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && !String(error.config?.url || '').startsWith('/auth/login')) {
+    if (error.response?.status === 401 && !['/auth/login', '/auth/logout'].includes(String(error.config?.url || ''))) {
       localStorage.removeItem('eroots-token')
       window.location.href = '/admin'
     }

@@ -12,6 +12,11 @@ test('Local login issues a valid JWT and protects admin routes without a databas
   const User = require('../models/User');
   const { adminAuth } = require('../middleware/auth');
   const { signToken } = require('../config/security');
+  const revocations = require('../services/tokenRevocations');
+  const savedRevocations = { ...revocations };
+  const revoked = new Set();
+  revocations.isRevoked = async token => revoked.has(revocations.tokenDigest(token));
+  revocations.revoke = async token => { revoked.add(revocations.tokenDigest(token)); };
   const password = crypto.randomBytes(24).toString('hex');
   const hash = await bcrypt.hash(password, 10);
   const user = { _id: '507f1f77bcf86cd799439011', email: 'test@example.invalid',
@@ -37,14 +42,31 @@ test('Local login issues a valid JWT and protects admin routes without a databas
     const headers = { Authorization: 'Bearer ' + token };
     assert.equal((await fetch(base + '/api/auth/verify', { headers })).status, 200);
     assert.equal((await fetch(base + '/admin', { headers })).status, 403);
+    const secondLogin = await fetch(base + '/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: user.email, password }) });
+    const otherToken = (await secondLogin.json()).data.token;
+    assert.notEqual(token, otherToken);
+    assert.equal((await fetch(base + '/api/auth/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: user.email, password: 'incorrect' }) })).status, 401);
     assert.equal((await fetch(base + '/api/auth/logout', { method: 'POST', headers })).status, 200);
-    assert.equal((await fetch(base + '/api/auth/verify', { headers })).status, 200);
+    assert.equal((await fetch(base + '/api/auth/verify', { headers })).status, 401);
+    assert.equal((await fetch(base + '/admin', { headers })).status, 401);
+    assert.equal((await fetch(base + '/api/auth/verify', {
+      headers: { Authorization: 'Bearer ' + otherToken }
+    })).status, 200);
+    assert.equal([...revoked][0].length, 64);
+    revocations.isRevoked = async () => { throw Error('storage unavailable'); };
+    assert.equal((await fetch(base + '/api/auth/verify', {
+      headers: { Authorization: 'Bearer ' + otherToken }
+    })).status, 503);
     const expired = signToken({ userId: user._id }, { expiresIn: -1 });
     assert.equal((await fetch(base + '/api/auth/verify', {
       headers: { Authorization: 'Bearer ' + expired }
     })).status, 401);
     assert.equal((await fetch(base + '/api/projects/invalid-id')).status, 400);
   } finally {
+    Object.assign(revocations, savedRevocations);
     User.findOne = findOne;
     User.findById = findById;
     await new Promise(resolve => server.close(resolve));

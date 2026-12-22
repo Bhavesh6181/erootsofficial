@@ -1,3 +1,4 @@
+import { productImageUrl } from '../../utils/productImage'
 import React, { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
@@ -212,7 +213,7 @@ const ProductsManagement: React.FC = () => {
             >
               <div className="aspect-w-16 aspect-h-9">
                 <img
-                  src={product.image}
+                  src={productImageUrl(product.image)}
                   alt={product.name}
                   className="w-full h-48 object-cover"
                   onError={(e) => {

@@ -1,3 +1,4 @@
+import { productImageUrl } from '../utils/productImage'
 import React, { useEffect, useState, useMemo } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useNavigate } from 'react-router-dom'
@@ -327,7 +328,7 @@ const Store: React.FC = () => {
                       <div className="relative aspect-square overflow-hidden bg-slate-50 border-b border-slate-50">
                         {product.image ? (
                           <img
-                            src={product.image}
+                            src={productImageUrl(product.image)}
                             alt={product.name}
                             onError={(e) => {
                               if (!e.currentTarget.src.endsWith('/images/product-placeholder.svg')) {

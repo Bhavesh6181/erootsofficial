@@ -1,3 +1,4 @@
+import { productImageUrl } from '../utils/productImage'
 import React, { useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useNavigate } from 'react-router-dom'
@@ -495,7 +496,7 @@ const Checkout: React.FC = () => {
                     {cart.map((item) => (
                       <div key={item.product._id} className="flex items-center gap-3">
                         <img
-                          src={item.product.image}
+                          src={productImageUrl(item.product.image)}
                           alt={item.product.name}
                           className="h-12 w-12 rounded-lg border border-gray-200 object-cover"
                           onError={(event) => {
