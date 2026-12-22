@@ -45,7 +45,7 @@ const FeedbackForm: React.FC = () => {
       reset({ name: '', email: '', content: '', rating: 5 })
       setSelectedRating(5)
     } catch (error: any) {
-      console.error('Error submitting feedback:', error)
+      console.error('Error submitting feedback:')
 
       if (error.response?.data?.errors && Array.isArray(error.response.data.errors)) {
         const errorMessages = error.response.data.errors.map((entry: any) => entry.msg).join(', ')

@@ -41,7 +41,7 @@ const RequestsManagement: React.FC = () => {
       setRequests(response.data.data)
       setLoadError(null)
     } catch (error) {
-      console.error('Error fetching requests:', error)
+      console.error('Error fetching requests:')
       setRequests([])
       setLoadError('Project requests could not be loaded. Verify admin API access and try again.')
     } finally {

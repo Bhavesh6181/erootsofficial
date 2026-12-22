@@ -104,7 +104,7 @@ const orderSchema = new mongoose.Schema({
 });
 
 // Generate unique order ID
-orderSchema.pre('save', async function(next) {
+orderSchema.pre('save', async function() {
   if (this.isNew && !this.orderId) {
     try {
       const count = await mongoose.model('Order').countDocuments();
@@ -114,7 +114,6 @@ orderSchema.pre('save', async function(next) {
       this.orderId = `E_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     }
   }
-  next();
 });
 
 // Index for better query performance

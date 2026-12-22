@@ -45,7 +45,7 @@ const Services: React.FC = () => {
         setServices(response.data.data)
         setLoadError(null)
       } catch (error) {
-        console.error('Error fetching services:', error)
+        console.error('Error fetching services:')
 
         if (canUseDemoFallbacks) {
           setServices(demoServices)

@@ -5,6 +5,13 @@ const { auth, adminAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
+router.param('id', (req, res, next, id) => {
+  if (!/^[a-f\d]{24}$/i.test(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid ID' });
+  }
+  next();
+});
+
 // Get all services
 router.get('/', async (req, res) => {
   try {

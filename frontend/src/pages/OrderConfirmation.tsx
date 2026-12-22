@@ -79,7 +79,7 @@ const OrderConfirmation: React.FC = () => {
 
       toast.success('Invoice downloaded successfully.', { id: 'invoice-download' })
     } catch (error) {
-      console.error('Error downloading invoice:', error)
+      console.error('Error downloading invoice:')
       toast.error('Failed to download invoice. Please try again.', { id: 'invoice-download' })
     }
   }

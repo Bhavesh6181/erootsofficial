@@ -28,7 +28,7 @@ const ProductsManagement: React.FC = () => {
         setProducts(response.data.data)
       }
     } catch (error) {
-      console.error('Error fetching products:', error)
+      console.error('Error fetching products:')
       toast.error('Failed to fetch products')
     } finally {
       setLoading(false)
@@ -43,7 +43,7 @@ const ProductsManagement: React.FC = () => {
       toast.success('Product deleted successfully')
       fetchProducts()
     } catch (error) {
-      console.error('Error deleting product:', error)
+      console.error('Error deleting product:')
       toast.error('Failed to delete product')
     }
   }
@@ -61,7 +61,7 @@ const ProductsManagement: React.FC = () => {
       setEditingProduct(null)
       fetchProducts()
     } catch (error) {
-      console.error('Error updating product:', error)
+      console.error('Error updating product:')
       toast.error('Failed to update product')
     }
   }
@@ -75,8 +75,8 @@ const ProductsManagement: React.FC = () => {
         fetchProducts()
       }
     } catch (error: any) {
-      console.error('Error adding product:', error)
-      console.error('Error response:', error.response?.data)
+      console.error('Error adding product:')
+      console.error('Error response:')
       
       // Show specific validation errors if available
       if (error.response?.data?.errors && Array.isArray(error.response.data.errors)) {

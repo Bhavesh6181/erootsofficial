@@ -88,7 +88,7 @@ const Store: React.FC = () => {
         setFilteredProducts(response.data.data)
         setLoadError(null)
       } catch (error) {
-        console.error('Error fetching products:', error)
+        console.error('Error fetching products:')
 
         if (canUseDemoFallbacks) {
           setProducts(demoProducts)

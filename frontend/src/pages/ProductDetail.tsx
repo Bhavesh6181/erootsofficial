@@ -199,7 +199,7 @@ const ProductDetail: React.FC = () => {
           throw new Error('API returned unsuccessful response status')
         }
       } catch (error) {
-        console.error('Error fetching product:', error)
+        console.error('Error fetching product:')
         
         if (canUseDemoFallbacks) {
           const found = demoProducts.find(p => p._id === id)

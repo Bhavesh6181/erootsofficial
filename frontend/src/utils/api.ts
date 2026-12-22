@@ -5,6 +5,7 @@ if (!API_BASE_URL) throw new Error('VITE_API_URL is required for production buil
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 30000,
 })
 
 // Export API_BASE_URL for direct use (e.g., file downloads)
@@ -28,7 +29,7 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !String(error.config?.url || '').startsWith('/auth/login')) {
       localStorage.removeItem('eroots-token')
       window.location.href = '/admin'
     }

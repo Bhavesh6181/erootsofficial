@@ -17,6 +17,7 @@ const Services = lazy(() => import('./pages/Services'))
 const Projects = lazy(() => import('./pages/Projects'))
 const Contact = lazy(() => import('./pages/Contact'))
 const Store = lazy(() => import('./pages/Store'))
+const PortfolioDetail = lazy(() => import('./pages/PortfolioDetail'))
 const ProductDetail = lazy(() => import('./pages/ProductDetail'))
 const Cart = lazy(() => import('./pages/Cart'))
 const Checkout = lazy(() => import('./pages/Checkout'))
@@ -48,6 +49,8 @@ function App() {
                 <Route path="/" element={<Home />} />
                 <Route path="/services" element={<Services />} />
                 <Route path="/projects" element={<Projects />} />
+                <Route path="/projects/:id" element={<PortfolioDetail kind="projects" />} />
+                <Route path="/services/:id" element={<PortfolioDetail kind="services" />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/store" element={<Store />} />
                 <Route path="/product/:id" element={<ProductDetail />} />

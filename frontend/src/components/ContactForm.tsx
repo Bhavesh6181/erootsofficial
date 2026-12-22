@@ -40,7 +40,7 @@ const ContactForm: React.FC = () => {
       toast.success('Project request submitted successfully! We\'ll be in touch soon.')
       reset()
     } catch (error: any) {
-      console.error('Error submitting form:', error)
+      console.error('Error submitting form:')
       toast.error(error.response?.data?.message || 'Failed to submit request. Please try again.')
     } finally {
       setIsSubmitting(false)

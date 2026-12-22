@@ -132,7 +132,7 @@ const Checkout: React.FC = () => {
 
           toast.success('Address fields updated from your current location.', { id: 'location' })
         } catch (error) {
-          console.error('Error fetching address:', error)
+          console.error('Error fetching address:')
           toast.error('Could not convert your location to an address. Please enter it manually.', {
             id: 'location',
           })
@@ -141,7 +141,7 @@ const Checkout: React.FC = () => {
         }
       },
       (error) => {
-        console.error('Geolocation error:', error)
+        console.error('Geolocation error:')
 
         const messages = {
           [error.PERMISSION_DENIED]: 'Location permission was denied.',
@@ -254,7 +254,7 @@ const Checkout: React.FC = () => {
         },
       })
     } catch (error: any) {
-      console.error('Error placing order:', error)
+      console.error('Error placing order:')
       toast.error(error.response?.data?.message || 'Failed to place order. Please try again.')
     } finally {
       setLoading(false)

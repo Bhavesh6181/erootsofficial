@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import React, { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { 
@@ -12,6 +13,7 @@ interface ServicesProps {
 }
 
 interface StackService {
+  id?: string
   eyebrow: string
   title: string
   description: string
@@ -124,6 +126,7 @@ const Services: React.FC<ServicesProps> = ({ services: propsServices, hideHeader
         )
 
         return {
+          id: service._id,
           eyebrow: matchedStatic?.eyebrow || 'Engineering Service',
           title: service.title,
           description: service.description,
@@ -248,8 +251,9 @@ const Services: React.FC<ServicesProps> = ({ services: propsServices, hideHeader
                     </div>
 
                     {/* Action link */}
+                    {service.id && <Link to={`/services/${service.id}`} className="mr-4 text-xs font-bold text-blue-600 hover:underline">View details</Link>}
                     <a
-                      href="#contact"
+                      href="/contact"
                       className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600 hover:text-blue-700 transition-colors"
                     >
                       Get a Quote

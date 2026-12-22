@@ -56,7 +56,7 @@ const Contact: React.FC = () => {
         reset()
       }
     } catch (error: any) {
-      console.error('Error submitting form:', error)
+      console.error('Error submitting form:')
       
       // Show specific validation errors if available
       if (error.response?.data?.errors && Array.isArray(error.response.data.errors)) {

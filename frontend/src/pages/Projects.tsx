@@ -61,7 +61,7 @@ const Projects: React.FC = () => {
         setProjects(response.data.data)
         setLoadError(null)
       } catch (error) {
-        console.error('Error fetching projects:', error)
+        console.error('Error fetching projects:')
 
         if (canUseDemoFallbacks) {
           setProjects(demoProjects)

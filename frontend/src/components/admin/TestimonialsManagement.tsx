@@ -46,7 +46,7 @@ const TestimonialsManagement: React.FC = () => {
       setTestimonials(response.data.data)
       setLoadError(null)
     } catch (error) {
-      console.error('Error fetching testimonials:', error)
+      console.error('Error fetching testimonials:')
       setTestimonials([])
       setLoadError('Testimonials could not be loaded. Check the API connection and try again.')
     } finally {

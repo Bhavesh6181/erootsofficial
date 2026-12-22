@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import React, { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Project } from '../types'
@@ -181,8 +182,9 @@ const Projects: React.FC<ProjectsProps> = ({ projects, hideHeader }) => {
                       )}
 
                       {/* CTA Action */}
+                      {project._id && <Link to={`/projects/${project._id}`} className="mr-4 text-xs font-bold text-blue-600 hover:underline">View details</Link>}
                       <a
-                        href="#contact"
+                        href="/contact"
                         className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600 hover:text-blue-700 transition-colors group/link"
                       >
                         Start Similar Build

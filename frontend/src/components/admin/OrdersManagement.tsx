@@ -25,7 +25,7 @@ const OrdersManagement: React.FC = () => {
         setOrders(response.data.data)
       }
     } catch (error) {
-      console.error('Error fetching orders:', error)
+      console.error('Error fetching orders:')
       toast.error('Failed to fetch orders')
     } finally {
       setLoading(false)
@@ -38,7 +38,7 @@ const OrdersManagement: React.FC = () => {
       toast.success('Order status updated successfully')
       fetchOrders()
     } catch (error) {
-      console.error('Error updating order status:', error)
+      console.error('Error updating order status:')
       toast.error('Failed to update order status')
     }
   }

@@ -38,7 +38,7 @@ const ProjectsManagement: React.FC = () => {
       setProjects(response.data.data)
       setLoadError(null)
     } catch (error) {
-      console.error('Error fetching projects:', error)
+      console.error('Error fetching projects:')
       setProjects([])
       setLoadError('Live project data could not be loaded. Check the API connection and try again.')
     } finally {

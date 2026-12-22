@@ -66,7 +66,7 @@ const DashboardStats: React.FC<DashboardStatsProps> = ({ onSelectTab }) => {
         })
         setLoadError(null)
       } catch (error) {
-        console.error('Error fetching dashboard stats:', error)
+        console.error('Error fetching dashboard stats:')
         setStats(emptyStats)
         setLoadError('Dashboard metrics could not be loaded. Check API connectivity and admin access.')
       } finally {

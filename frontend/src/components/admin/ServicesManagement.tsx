@@ -37,7 +37,7 @@ const ServicesManagement: React.FC = () => {
       setServices(response.data.data)
       setLoadError(null)
     } catch (error) {
-      console.error('Error fetching services:', error)
+      console.error('Error fetching services:')
       setServices([])
       setLoadError('Live service data could not be loaded. Check the API connection and try again.')
     } finally {

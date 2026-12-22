@@ -49,7 +49,7 @@ const corsOptions = {
     } else {
       console.log('❌ CORS blocked for origin:', origin);
       console.log('Allowed origins are:', allowedOrigins);
-      callback(new Error('Not allowed by CORS'));
+      callback(null, false);
     }
   },
   credentials: true
@@ -74,6 +74,15 @@ const limiter = rateLimit({
 
 // Apply to all API routes
 app.use('/api/', limiter);
+
+// All API query parameters are scalar strings. Reject nested operator objects
+// before they can reach Mongoose filters.
+app.use('/api', (req, res, next) => {
+  if (Object.values(req.query).some(value => typeof value !== 'string')) {
+    return res.status(400).json({ success: false, message: 'Invalid query parameters' });
+  }
+  next();
+});
 
 // More strict rate limiting for auth endpoints to prevent brute force
 const authLimiter = rateLimit({
@@ -130,8 +139,10 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ 
-    status: 'OK', 
+  const databaseConnected = mongoose.connection.readyState === 1;
+  res.status(databaseConnected ? 200 : 503).json({
+    database: databaseConnected ? 'connected' : 'unavailable',
+    status: databaseConnected ? 'OK' : 'unavailable',
     message: 'Eroots API is running',
     timestamp: new Date().toISOString()
   });
