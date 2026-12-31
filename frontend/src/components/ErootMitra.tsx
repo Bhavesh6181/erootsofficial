@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { MessageCircle, X, Send, Bot, User } from 'lucide-react'
+import { X, Send, Bot, User } from 'lucide-react'
+import './ErootMitra.css'
 
 interface Message {
   id: string
@@ -11,10 +12,17 @@ interface Message {
 
 const ErootMitra: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false)
+  const [launcherPosition, setLauncherPosition] = useState<{ x: number; y: number } | null>(null)
+  const [manualPanelPosition, setManualPanelPosition] = useState<{ x: number; y: number } | null>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const panelDrag = useRef<{ pointerX: number; pointerY: number; x: number; y: number } | null>(null)
+  const drag = useRef<{ startX: number; startY: number; x: number; y: number } | null>(null)
+  const suppressClick = useRef(false)
+  const [dragging, setDragging] = useState(false)
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
-      text: 'Hello! I\'m Eroot-Mitra, your AI assistant. I can help you with our electronics store, development services, and technical questions. How can I assist you today?',
+      text: 'Hello! I\'m eBot, your AI assistant. I can help you with our electronics store, development services, and technical questions. How can I assist you today?',
       isUser: false,
       timestamp: new Date()
     }
@@ -32,6 +40,27 @@ const ErootMitra: React.FC = () => {
     scrollToBottom()
   }, [messages])
 
+  useEffect(() => {
+    const keepLauncherVisible = () => {
+      setLauncherPosition(position => position && ({
+        x: Math.max(0, Math.min(window.innerWidth - 56, position.x)),
+        y: Math.max(0, Math.min(window.innerHeight - 56, position.y)),
+      }))
+      setManualPanelPosition(position => {
+        if (!position) return null
+        const rect = panelRef.current?.getBoundingClientRect()
+        const width = rect?.width ?? Math.min(380, window.innerWidth - 16)
+        const height = rect?.height ?? Math.min(510, window.innerHeight - 16)
+        return {
+          x: Math.max(8, Math.min(window.innerWidth - width - 8, position.x)),
+          y: Math.max(8, Math.min(window.innerHeight - height - 8, position.y)),
+        }
+      })
+    }
+    window.addEventListener('resize', keepLauncherVisible)
+    return () => window.removeEventListener('resize', keepLauncherVisible)
+  }, [])
+
   const getBotResponse = (userMessage: string): string => {
     const message = userMessage.toLowerCase()
     
@@ -41,7 +70,7 @@ const ErootMitra: React.FC = () => {
     // Enhanced greeting responses
     if (message.includes('hello') || message.includes('hi') || message.includes('hey') || message.includes('good morning') || message.includes('good afternoon') || message.includes('good evening')) {
       const greetings = [
-        'Hello! Welcome to Eroots Technology! I\'m Eroot-Mitra, your AI assistant. I\'m here to help you with our electronics components, development services, and projects. How can I assist you today?',
+        'Hello! Welcome to Eroots Technology! I\'m eBot, your AI assistant. I\'m here to help you with our electronics components, development services, and projects. How can I assist you today?',
         'Hi there! Great to see you at Eroots Technology. I can help you explore our store, understand our services, or answer questions about our projects. What would you like to know?',
         'Hey! Welcome to Eroots Technology! I\'m excited to help you discover our range of electronic components and engineering solutions. What brings you here today?'
       ]
@@ -194,21 +223,86 @@ const ErootMitra: React.FC = () => {
   }
 
   const toggleChat = () => {
+    if (suppressClick.current) {
+      suppressClick.current = false
+      return
+    }
     setIsOpen(!isOpen)
   }
+
+  const startDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    drag.current = { startX: event.clientX, startY: event.clientY, x: rect.left, y: rect.top }
+    suppressClick.current = false
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const moveDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const current = drag.current
+    if (!current) return
+    const dx = event.clientX - current.startX
+    const dy = event.clientY - current.startY
+    if (!suppressClick.current && Math.hypot(dx, dy) < 5) return
+    suppressClick.current = true
+    setDragging(true)
+    setManualPanelPosition(null)
+    setLauncherPosition({
+      x: Math.max(0, Math.min(window.innerWidth - 56, current.x + dx)),
+      y: Math.max(0, Math.min(window.innerHeight - 56, current.y + dy)),
+    })
+  }
+  const endDrag = () => {
+    drag.current = null
+    setDragging(false)
+    window.setTimeout(() => { suppressClick.current = false }, 0)
+  }
+  const panelPosition = manualPanelPosition ? {
+    left: manualPanelPosition.x, top: manualPanelPosition.y, right: 'auto', bottom: 'auto',
+    maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
+  } as const : launcherPosition ? {
+    left: Math.max(8, Math.min(window.innerWidth - Math.min(380, window.innerWidth - 16) - 8, launcherPosition.x + 56 - 380)),
+    top: Math.max(8, Math.min(window.innerHeight - Math.min(510, window.innerHeight - 16) - 8, launcherPosition.y >= 526 ? launcherPosition.y - 518 : launcherPosition.y + 64)),
+    right: 'auto', bottom: 'auto',
+    maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)',
+  } as const : undefined
+
+  const startPanelDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+    const rect = panelRef.current?.getBoundingClientRect()
+    if (!rect) return
+    panelDrag.current = { pointerX: event.clientX, pointerY: event.clientY, x: rect.left, y: rect.top }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const movePanelDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const current = panelDrag.current
+    const rect = panelRef.current?.getBoundingClientRect()
+    if (!current || !rect) return
+    setManualPanelPosition({
+      x: Math.max(8, Math.min(window.innerWidth - rect.width - 8, current.x + event.clientX - current.pointerX)),
+      y: Math.max(8, Math.min(window.innerHeight - rect.height - 8, current.y + event.clientY - current.pointerY)),
+    })
+  }
+  const endPanelDrag = () => { panelDrag.current = null }
 
   return (
     <>
       {/* Chat Toggle Button */}
       <motion.button
         onClick={toggleChat}
-        className={`fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full shadow-lg transition-all duration-300 ${
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
+        style={launcherPosition ? { left: launcherPosition.x, top: launcherPosition.y, right: 'auto', bottom: 'auto', touchAction: 'none' } : { touchAction: 'none' }}
+        aria-label={isOpen ? 'Close eBot chat' : 'Open eBot chat'}
+        aria-expanded={isOpen}
+        className={`fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full shadow-lg ${
           isOpen 
             ? 'bg-red-500 hover:bg-red-600' 
             : 'bg-gradient-to-r from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800'
-        } flex items-center justify-center text-white hover:scale-110`}
-        whileHover={{ scale: 1.1 }}
-        whileTap={{ scale: 0.95 }}
+        } flex items-center justify-center text-white cursor-grab active:cursor-grabbing select-none`}
+        whileHover={dragging ? undefined : { boxShadow: '0 8px 22px #2563eb55' }}
         initial={{ scale: 0 }}
         animate={{ scale: 1 }}
         transition={{ delay: 2 }}
@@ -232,7 +326,7 @@ const ErootMitra: React.FC = () => {
               exit={{ rotate: -90, opacity: 0 }}
               transition={{ duration: 0.2 }}
             >
-              <MessageCircle className="w-6 h-6" />
+              <img src="/images/eroots-chatbot.png" alt="" draggable={false} className="w-12 h-12 rounded-full object-cover" />
             </motion.div>
           )}
         </AnimatePresence>
@@ -242,31 +336,34 @@ const ErootMitra: React.FC = () => {
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            ref={panelRef}
+            style={panelPosition}
             initial={{ opacity: 0, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
             transition={{ duration: 0.3 }}
-            className="fixed bottom-24 right-6 z-40 w-80 h-96 bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
+            className="er-chat-panel"
           >
             {/* Chat Header */}
-            <div className="bg-gradient-to-r from-primary-600 to-primary-700 text-white p-4 flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                  <Bot className="w-5 h-5" />
-                </div>
+            <div className="er-chat-header" onPointerDown={startPanelDrag} onPointerMove={movePanelDrag}
+              onPointerUp={endPanelDrag} onPointerCancel={endPanelDrag} onLostPointerCapture={endPanelDrag}>
+              <div className="er-chat-identity">
+                <img className="er-chat-avatar" src="/images/eroots-chatbot.png" alt="" />
                 <div>
-                  <h3 className="font-semibold">Eroot-Mitra</h3>
-                  <p className="text-xs opacity-90">AI Assistant</p>
+                  <h3>eBot</h3>
+                  <p>AI Assistant · Eroots Technology</p>
                 </div>
               </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
-                <span className="text-xs">Online</span>
+              <div className="er-chat-header-actions">
+                <button type="button" onClick={() => setIsOpen(false)} aria-label="Minimize chat">−</button>
+                <button type="button" onClick={() => setIsOpen(false)} aria-label="Close chat"><X size={18} /></button>
+                <span className="er-chat-online"><i /> Online</span>
               </div>
             </div>
 
             {/* Messages Container */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+            <div className="er-chat-messages">
+              <div className="er-chat-day"><span /> Today <span /></div>
               {messages.map((message) => (
                 <motion.div
                   key={message.id}
@@ -275,29 +372,19 @@ const ErootMitra: React.FC = () => {
                   transition={{ duration: 0.3 }}
                   className={`flex ${message.isUser ? 'justify-end' : 'justify-start'}`}
                 >
-                  <div className={`flex items-start space-x-2 max-w-[85%] ${message.isUser ? 'flex-row-reverse space-x-reverse' : ''}`}>
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                      message.isUser 
-                        ? 'bg-primary-600' 
-                        : 'bg-gradient-to-r from-primary-500 to-primary-600'
-                    }`}>
+                  <div className={`er-chat-message ${message.isUser ? 'er-chat-user' : ''}`}>
+                    <div className="er-chat-message-avatar">
                       {message.isUser ? (
-                        <User className="w-4 h-4 text-white" />
+                        <User className="w-4 h-4" />
                       ) : (
-                        <Bot className="w-4 h-4 text-white" />
+                        <img src="/images/eroots-chatbot.png" alt="" />
                       )}
                     </div>
-                    <div className={`rounded-2xl px-4 py-2 ${
-                      message.isUser
-                        ? 'bg-primary-600 text-white'
-                        : 'bg-white text-gray-800 border border-gray-200'
-                    }`}>
-                      <p className="text-sm">{message.text}</p>
-                      <p className={`text-xs mt-1 ${
-                        message.isUser ? 'text-primary-100' : 'text-gray-500'
-                      }`}>
+                    <div className="er-chat-bubble">
+                      <p>{message.text}</p>
+                      <time>
                         {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </p>
+                      </time>
                     </div>
                   </div>
                 </motion.div>
@@ -328,12 +415,8 @@ const ErootMitra: React.FC = () => {
               
               {/* Quick Action Buttons */}
               {messages.length <= 1 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="space-y-2"
-                >
-                  <p className="text-xs text-gray-500 text-center mb-3">Quick actions:</p>
+                <details className="er-chat-topics">
+                  <summary>Quick topics</summary>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       onClick={() => setInputValue('Tell me about your products')}
@@ -360,25 +443,25 @@ const ErootMitra: React.FC = () => {
                       📞 Contact
                     </button>
                   </div>
-                </motion.div>
+                </details>
               )}
             </div>
 
             {/* Input Area */}
-            <div className="p-4 bg-white border-t border-gray-200">
-              <div className="flex items-center space-x-2">
+            <div className="er-chat-composer">
+              <div>
                 <input
                   type="text"
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyPress={handleKeyPress}
                   placeholder="Type your message..."
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent text-sm"
+                  aria-label="Type your message"
                 />
                 <button
                   onClick={handleSendMessage}
                   disabled={!inputValue.trim()}
-                  className="w-8 h-8 bg-primary-600 text-white rounded-full flex items-center justify-center hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  aria-label="Send message"
                 >
                   <Send className="w-4 h-4" />
                 </button>

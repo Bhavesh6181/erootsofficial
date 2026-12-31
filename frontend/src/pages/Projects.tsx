@@ -1,11 +1,11 @@
+import { Link } from 'react-router-dom'
+import { ArrowUpRight } from 'lucide-react'
+import HomeProjectVisual from '../components/HomeProjectVisual'
 import React, { useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
-import { ArrowLeft, Zap } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
 import { Project } from '../types'
 import { api } from '../utils/api'
 import { canUseDemoFallbacks } from '../utils/runtime'
-import ProjectsGrid from '../components/Projects'
 
 const demoProjects: Project[] = [
   {
@@ -31,24 +31,10 @@ const demoProjects: Project[] = [
   },
 ]
 
-const getStatusColor = (status: string) => {
-  switch (status) {
-    case 'completed':
-      return 'bg-green-100 text-green-800'
-    case 'in-progress':
-      return 'bg-blue-100 text-blue-800'
-    case 'planned':
-      return 'bg-yellow-100 text-yellow-800'
-    default:
-      return 'bg-gray-100 text-gray-800'
-  }
-}
-
 const Projects: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const navigate = useNavigate()
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -99,40 +85,29 @@ const Projects: React.FC = () => {
         />
       </Helmet>
 
-      <div className="min-h-screen pt-16 relative">
-        <div className="absolute inset-0 bg-white/80 backdrop-blur-sm"></div>
-        <div className="relative z-10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-            <div className="mb-12">
-              <button
-                onClick={() => navigate('/')}
-                className="inline-flex items-center text-gray-600 hover:text-gray-900 mb-6"
-              >
-                <ArrowLeft className="w-5 h-5 mr-2" />
-                Back to Home
-              </button>
-
-              <div className="text-center">
-                <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">
-                  Featured <span className="text-gradient">Projects</span>
-                </h1>
-                <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-                  A concise portfolio view of the systems, RF work, and embedded products we have built.
-                </p>
-              </div>
+      <section className="home-projects projects-directory">
+        <div className="site-container">
+          <header className="home-projects-heading">
+            <h1>Engineering in practice.</h1>
+          </header>
+          {projects.length === 0 ? (
+            <p>{loadError || 'Please contact us directly for recent work samples and case studies.'}</p>
+          ) : <>
+            <div className="home-projects-grid">
+              {projects.map((project, index) => <article className="home-project" key={project._id || project.title}>
+                <HomeProjectVisual project={project} index={index} preferReference />
+                <p className="home-project-category">{project.category}</p>
+                <h2>{project.title}</h2>
+                <p className="home-project-description">{project.description}</p>
+                {!!project.technologies?.length && <div className="home-project-tags">{project.technologies.map(technology => <span key={technology}>{technology}</span>)}</div>}
+                {project._id
+                  ? <Link className="home-component-link" to={'/projects/' + project._id}>View project <ArrowUpRight size={16} /></Link>
+                  : <Link className="home-component-link" to="/contact">Discuss project <ArrowUpRight size={16} /></Link>}
+              </article>)}
             </div>
-
-            {projects.length === 0 ? (
-              <div className="bg-white rounded-xl shadow-lg p-8 text-center">
-                <h2 className="text-2xl font-semibold text-gray-900 mb-3">Projects Unavailable</h2>
-                <p className="text-gray-600">{loadError || 'Please contact us directly for recent work samples and case studies.'}</p>
-              </div>
-            ) : (
-              <ProjectsGrid projects={projects} hideHeader={true} />
-            )}
-          </div>
+          </>}
         </div>
-      </div>
+      </section>
     </>
   )
 }

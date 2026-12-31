@@ -1,289 +1,50 @@
-# Deployment Guide - E_roots MERN Application
+# Zoho Catalyst deployment
 
-This guide will help you deploy your E_roots MERN application to production.
+The frontend is a Vite React app on **Catalyst Slate**. The Express API runs on **AppSail**, with MongoDB as its persistent database. Development and Production must have separate configuration and database access.
 
-## 🚀 Deployment Architecture
+## Configure the API
 
-- **Frontend**: Vercel (React app)
-- **Backend**: Render/Heroku (Node.js API)
-- **Database**: MongoDB Atlas (Cloud database)
+Set these variables in the AppSail environment for the target deployment. Keep credentials in Catalyst's environment configuration or a secret manager.
 
-## 📋 Pre-Deployment Checklist
+| Variable | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `MONGODB_URI` | Target MongoDB connection string with restricted credentials and network access |
+| `JWT_SECRET` | Unique cryptographically random secret of at least 32 characters |
+| `CLIENT_URL` | HTTPS Slate or custom domain origin, without a path |
+| `CORS_ORIGIN` | Comma-separated additional HTTPS origins, without paths or trailing slashes |
+| `ADMIN_EMAIL` | Existing administrator's email |
+| `ENABLE_ADMIN_BOOTSTRAP`, `ENABLE_TEST_ROUTES` | `false` |
+| `ENABLED_PAYMENT_METHODS` | `COD` unless another method is fully integrated |
 
-1. ✅ Complete development and testing
-2. ✅ Set up MongoDB Atlas cluster
-3. ✅ Prepare environment variables
-4. ✅ Configure domain and SSL certificates
-5. ✅ Set up monitoring and logging
+Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_CALLBACK_URL` together to enable Google sign-in. The callback must be the public API origin followed by `/api/auth/google/callback`. Register that exact URI in Google Cloud. Leave all three unset to disable Google sign-in.
 
-## 🗄️ Database Setup (MongoDB Atlas)
+For admin password reset and email delivery, configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM`. Verify delivery in the target environment. Set `ENABLE_GOOGLE_ADMIN_LINKING` only when the intended existing administrator is eligible for linking.
 
-### 1. Create MongoDB Atlas Account
-1. Go to [MongoDB Atlas](https://www.mongodb.com/atlas)
-2. Create a free account
-3. Create a new cluster (M0 Sandbox is free)
+AppSail injects `X_ZOHO_CATALYST_LISTEN_PORT`. The API binds to it on all interfaces. Configure the readiness check as `/api/health`; `/api/live` only checks the process.
 
-### 2. Configure Database Access
-1. Go to Database Access
-2. Add a new database user with read/write permissions
-3. Note down the username and password
+The API handles CORS by default. Set `CORS_PLATFORM_MANAGED=true` only if the proxy already supplies the complete CORS headers, including preflight and the exact allowed origins. Test browser requests after mapping a custom domain.
 
-### 3. Configure Network Access
-1. Go to Network Access
-2. Add your IP address (0.0.0.0/0 for all IPs - not recommended for production)
-3. For production, add specific IP ranges
+## Configure Slate
 
-### 4. Get Connection String
-1. Go to Clusters
-2. Click "Connect" on your cluster
-3. Choose "Connect your application"
-4. Copy the connection string
-5. Replace `<password>` with your database user password
+Link the existing `frontend` directory to the intended Slate app. Use Node 22, install with `npm ci`, build with `npm run build`, and publish `dist`. Set `VITE_API_URL` to the target AppSail HTTPS endpoint including `/api`. Set `VITE_ENABLE_DEMO_FALLBACKS=false` and `VITE_ENABLED_PAYMENT_METHODS=COD`. Vite embeds these values at build time, so rebuild after changing them. Never put secrets in `VITE_*` variables.
 
-## 🖥️ Backend Deployment (Render)
+Verify direct navigation and refresh on `/services`, `/projects`, `/store`, `/contact`, and `/auth/callback`. Configure the hosting fallback to `index.html` for client-side routes if necessary.
 
-### 1. Prepare Backend for Production
-1. Create a new repository on GitHub
-2. Push your code to the repository
-3. Ensure all dependencies are in `package.json`
+## Validate and deploy
 
-### 2. Deploy to Render
-1. Go to [Render](https://render.com)
-2. Sign up with your GitHub account
-3. Click "New" → "Web Service"
-4. Connect your repository
-5. Configure the service:
-   - **Name**: eroots-api
-   - **Environment**: Node
-   - **Build Command**: `cd backend && npm install`
-   - **Start Command**: `cd backend && npm start`
-   - **Instance Type**: Free tier
+1. Run `npm ci` and `npm test` in `backend`. The isolated MongoDB integration test runs only when `TEST_MONGODB_URI` points to a local loopback test server. Use a disposable database.
+2. Run `npm ci` and `npm run build` in `frontend` with the target `VITE_API_URL` set.
+3. Deploy to Catalyst Development first. Test the API readiness endpoint, login, Google OAuth, password reset, contact and feedback submissions, store browsing, and checkout using test data.
+4. Configure the Production environment separately, deploy or promote only after staging passes, then repeat the smoke tests. Configure backups, monitoring and rate limiting at the platform edge.
 
-### 3. Environment Variables (Render)
-Add these environment variables in Render dashboard:
+The checked-in Catalyst pipelines validate the `Zoho-compatibility` branch. Deployment is intentionally manual until environment-specific secrets and the release process are configured. A linked CLI AppSail deployment can replace console environment variables, so verify the complete target configuration before deploying.
 
-```env
-NODE_ENV=production
-PORT=10000
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/eroots
-JWT_SECRET=your_super_secure_jwt_secret_here
-CLIENT_URL=https://your-frontend-domain.vercel.app
-# Admin credentials - set your own
-ADMIN_EMAIL=your-admin@email.com
-ADMIN_PASSWORD=your-secure-password
-```
+For a CLI build, supply the target variables securely to the current process and run `node backend/scripts/prepare-zoho.cjs`. It creates a private directory under `.zoho-build` containing the API source and a complete `app-config.json` with the supplied settings. This directory contains secrets. Do not commit, upload to unrelated services, or share it. Use its absolute path as the AppSail build path and remove the directory securely after deployment. Configure any additional environment variables in the generated configuration before deploying.
 
-### 4. Deploy
-1. Click "Create Web Service"
-2. Wait for deployment to complete
-3. Note the service URL (e.g., `https://eroots-api.onrender.com`)
+## References
 
-## 🌐 Frontend Deployment (Vercel)
-
-### 1. Prepare Frontend for Production
-1. Update API URL in environment variables
-2. Ensure build configuration is correct
-3. Test the build locally: `cd client && npm run build`
-
-### 2. Deploy to Vercel
-1. Go to [Vercel](https://vercel.com)
-2. Sign up with your GitHub account
-3. Click "New Project"
-4. Import your repository
-5. Configure the project:
-   - **Framework Preset**: Vite
-   - **Root Directory**: `frontend`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-
-### 3. Environment Variables (Vercel)
-Add these environment variables in Vercel dashboard:
-
-```env
-VITE_API_URL=https://eroots-api.onrender.com/api
-VITE_APP_NAME=E_roots
-VITE_APP_DESCRIPTION=Smart Systems. Smarter Engineering.
-VITE_APP_URL=https://your-domain.vercel.app
-VITE_CONTACT_EMAIL=eroots2025@gmail.com
-VITE_CONTACT_PHONE=+917350059825
-VITE_CONTACT_ADDRESS=Pune, Maharashtra, India
-VITE_WHATSAPP_URL=https://wa.me/917350059825
-```
-
-### 4. Deploy
-1. Click "Deploy"
-2. Wait for deployment to complete
-3. Note the deployment URL
-
-## 🔧 Post-Deployment Configuration
-
-### 1. Update CORS Settings
-Update your backend CORS configuration to include your production frontend URL:
-
-```javascript
-app.use(cors({
-  origin: [
-    'https://your-domain.vercel.app',
-    'http://localhost:3000' // For development
-  ],
-  credentials: true
-}));
-```
-
-### 2. Seed Production Database
-Run the seed script to populate your production database:
-
-```bash
-# Set production environment variables
-export MONGODB_URI="your_production_mongodb_uri"
-export NODE_ENV="production"
-
-# Run seed script
-cd backend
-node seedData.js
-```
-
-### 3. Configure Domain (Optional)
-1. Buy a custom domain
-2. Configure DNS settings to point to Vercel
-3. Update environment variables with custom domain
-
-## 🔒 Security Considerations
-
-### 1. Environment Variables
-- Use strong, unique passwords
-- Generate secure JWT secrets
-- Never commit `.env` files to version control
-
-### 2. Database Security
-- Use strong database passwords
-- Restrict network access to specific IPs
-- Enable database encryption
-
-### 3. API Security
-- Implement rate limiting
-- Use HTTPS in production
-- Validate all input data
-- Implement proper error handling
-
-### 4. Admin Access
-- Change default admin credentials
-- Use strong passwords
-- Consider implementing 2FA
-
-## 📊 Monitoring and Analytics
-
-### 1. Application Monitoring
-- Set up error tracking (Sentry)
-- Monitor API performance
-- Set up uptime monitoring
-
-### 2. Database Monitoring
-- Monitor database performance
-- Set up alerts for issues
-- Regular backup verification
-
-### 3. Analytics
-- Set up Google Analytics
-- Monitor user behavior
-- Track conversion rates
-
-## 🔄 CI/CD Pipeline
-
-### 1. GitHub Actions (Optional)
-Create `.github/workflows/deploy.yml`:
-
-```yaml
-name: Deploy to Production
-
-on:
-  push:
-    branches: [ main ]
-
-jobs:
-  deploy-frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - name: Deploy to Vercel
-        uses: amondnet/vercel-action@v20
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.ORG_ID }}
-          vercel-project-id: ${{ secrets.PROJECT_ID }}
-          working-directory: ./frontend
-
-  deploy-backend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - name: Deploy to Render
-        run: |
-          curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"
-```
-
-### 2. Environment Variables in GitHub
-Add these secrets in GitHub repository settings:
-- `VERCEL_TOKEN`
-- `ORG_ID`
-- `PROJECT_ID`
-- `RENDER_DEPLOY_HOOK`
-
-## 🚨 Troubleshooting
-
-### Common Issues
-
-1. **CORS Errors**
-   - Check CORS configuration in backend
-   - Verify frontend URL is whitelisted
-
-2. **Database Connection Issues**
-   - Verify MongoDB Atlas connection string
-   - Check network access settings
-   - Ensure database user has correct permissions
-
-3. **Build Failures**
-   - Check environment variables
-   - Verify all dependencies are installed
-   - Review build logs for specific errors
-
-4. **Authentication Issues**
-   - Verify JWT secret is set correctly
-   - Check token expiration settings
-   - Ensure admin credentials are correct
-
-### Support
-- Check deployment logs in respective platforms
-- Review application logs for errors
-- Test API endpoints using Postman or similar tools
-
-## 📝 Maintenance
-
-### Regular Tasks
-1. **Database Backups**: Set up automated backups
-2. **Security Updates**: Keep dependencies updated
-3. **Performance Monitoring**: Monitor response times
-4. **Content Updates**: Keep content fresh and relevant
-
-### Updates and Deployments
-1. Test changes in development environment
-2. Deploy to staging environment (optional)
-3. Deploy to production during low-traffic periods
-4. Monitor for issues after deployment
-
----
-
-## 🎉 Congratulations!
-
-Your E_roots MERN application is now deployed and ready for production use!
-
-**Production URLs:**
-- Frontend: `https://your-domain.vercel.app`
-- Backend API: `https://eroots-api.onrender.com`
-- Admin Dashboard: `https://your-domain.vercel.app/admin`
-
-Remember to:
-- Update your contact information in the deployed application
-- Set up proper monitoring and alerts
-- Keep your application updated and secure
-- Monitor performance and user feedback
+- [AppSail configuration](https://docs.catalyst.zoho.com/en/serverless/help/appsail/appsail-configurations/)
+- [AppSail listening port](https://docs.catalyst.zoho.com/en/faq/serverless/appsail-execution-failed/)
+- [Slate deployment](https://docs.catalyst.zoho.com/en/cli/v1/deploy-resources/deploy-to-slate/)
+- [Slate environment variables](https://docs.catalyst.zoho.com/en/slate/help/environment-variables/)

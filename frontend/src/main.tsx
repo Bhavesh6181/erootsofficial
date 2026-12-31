@@ -5,6 +5,8 @@ import { HelmetProvider } from 'react-helmet-async'
 import { Toaster } from 'react-hot-toast'
 import App from './App.tsx'
 import './index.css'
+import './styles/public-site.css'
+import './styles/mobile.css'
 
 // A previously cached page can reference chunks removed by a newer Slate build.
 window.addEventListener('vite:preloadError', (event) => {

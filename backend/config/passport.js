@@ -5,6 +5,7 @@ const { signToken } = require('./security');
 const {
   isGoogleAuthConfigured,
   normalizeEmail,
+  canLinkGoogleAdmin,
 } = require('./appConfig');
 
 // Configure Google OAuth Strategy (only if credentials are provided)
@@ -34,7 +35,14 @@ if (isGoogleAuthConfigured()) {
     existingUser = await User.findOne({ email });
     
     if (existingUser) {
-      // Email equality alone cannot prove ownership of the local account.
+      if (canLinkGoogleAdmin(existingUser, email, claims)) {
+        const linked = await User.findOneAndUpdate(
+          { _id: existingUser._id, role: 'admin', email, googleId: { $exists: false } },
+          { $set: { googleId: profile.id } },
+          { new: true }
+        );
+        return done(null, linked || false);
+      }
       return done(null, false);
     }
     
@@ -83,6 +91,7 @@ const generateToken = (user) => {
       userId: user._id, 
       email: user.email, 
       role: user.role,
+      tokenVersion: user.tokenVersion || 0,
       authProvider: user.authProvider 
     },
     { expiresIn: process.env.JWT_EXPIRE || '7d' }

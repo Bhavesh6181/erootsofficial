@@ -61,7 +61,7 @@ const MyOrders: React.FC = () => {
       const response = await fetch(`${API_BASE_URL}/orders/${order._id}/invoice`, {
         method: 'GET',
         headers: {
-          'Authorization': `Bearer ${localStorage.getItem('eroots-token')}`
+          'Authorization': `Bearer ${getAuthToken()}`
         }
       })
 
@@ -432,3 +432,4 @@ const MyOrders: React.FC = () => {
 
 export default MyOrders
 
+import { getAuthToken } from '../utils/authToken'

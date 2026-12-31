@@ -6,6 +6,7 @@ import { Eye, EyeOff, Lock, Mail } from 'lucide-react'
 import toast from 'react-hot-toast'
 import GoogleLoginButton from '../GoogleLoginButton'
 import { API_BASE_URL } from '../../utils/api'
+import { api } from '../../utils/api'
 
 interface LoginFormData {
   email: string
@@ -19,6 +20,10 @@ interface LoginFormProps {
 const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
   const [showPassword, setShowPassword] = useState(false)
   const [googleEnabled, setGoogleEnabled] = useState(false)
+  const [forgot, setForgot] = useState(false)
+  const [resetEmail, setResetEmail] = useState('')
+  const [resetMessage, setResetMessage] = useState('')
+  const [sendingReset, setSendingReset] = useState(false)
   const { login } = useAuth()
 
   useEffect(() => {
@@ -48,6 +53,18 @@ const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
     }
   }
 
+  const requestReset = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setSendingReset(true)
+    setResetMessage('')
+    try {
+      const response = await api.post('/auth/forgot-password', { email: resetEmail })
+      setResetMessage(response.data.message)
+    } catch (error: any) {
+      setResetMessage(error.response?.data?.message || 'Unable to request a reset link. Please try again.')
+    } finally { setSendingReset(false) }
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -55,7 +72,16 @@ const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
       transition={{ delay: 0.2 }}
       className="bg-white rounded-2xl shadow-xl p-8"
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      {forgot ? <form onSubmit={requestReset} className="space-y-4">
+        <h3 className="text-xl font-semibold">Reset admin password</h3>
+        <label className="block text-sm font-semibold">Admin email
+          <input type="email" required value={resetEmail} onChange={event => setResetEmail(event.target.value)}
+            placeholder="info@erootstech.com" autoComplete="email" className="mt-2 w-full border border-gray-300 rounded-lg px-4 py-3" />
+        </label>
+        {resetMessage && <p role="status" className="text-sm text-gray-700">{resetMessage}</p>}
+        <button type="submit" disabled={sendingReset} className="w-full btn-primary">{sendingReset ? 'Sending…' : 'Send reset link'}</button>
+        <button type="button" className="text-sm text-blue-700" onClick={() => { setForgot(false); setResetMessage('') }}>Back to sign in</button>
+      </form> : <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         <div>
           <label htmlFor="email" className="block text-sm font-semibold text-gray-900 mb-2">
             Email Address
@@ -72,7 +98,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
               })}
               type="email"
               className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-colors"
-              placeholder="Enter your email"
+              placeholder="info@erootstech.com"
             />
           </div>
           {errors.email && (
@@ -110,6 +136,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
             <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
           )}
         </div>
+        <button type="button" className="text-sm text-blue-700" onClick={() => setForgot(true)}>Forgot password?</button>
 
         <motion.button
           type="submit"
@@ -119,9 +146,9 @@ const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
         >
           Sign In
         </motion.button>
-      </form>
+      </form>}
 
-      {googleEnabled && <>
+      {googleEnabled && !forgot && <>
       <div className="relative my-6">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-gray-300" />
@@ -133,6 +160,9 @@ const LoginForm: React.FC<LoginFormProps> = ({ setIsLoading }) => {
 
       <GoogleLoginButton className="w-full" size="md" text="Sign in with Google" />
       </>}
+      {!googleEnabled && !forgot && <p className="mt-4 text-sm text-gray-500" role="status">
+        Google sign-in is unavailable until OAuth credentials are configured.
+      </p>}
     </motion.div>
   )
 }

@@ -64,6 +64,7 @@ Thumbs.db
 *~
 
 # Temporary files
+.zoho-build/
 .catalystrc
 *.tmp
 *.temp

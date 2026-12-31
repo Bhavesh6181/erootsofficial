@@ -19,7 +19,13 @@ const getUserFromToken = async token => {
     error.name = 'JsonWebTokenError';
     throw error;
   }
-  return { user: await User.findById(claims.userId), claims };
+  const user = await User.findById(claims.userId);
+  if (user && (claims.tokenVersion || 0) !== (user.tokenVersion || 0)) {
+    const error = new Error('Session expired');
+    error.name = 'JsonWebTokenError';
+    throw error;
+  }
+  return { user, claims };
 };
 
 const isInvalidToken = error => ['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name);

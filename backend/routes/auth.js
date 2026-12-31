@@ -8,12 +8,12 @@ const { signToken } = require('../config/security');
 const revocations = require('../services/tokenRevocations');
 const {
   getClientUrl,
-  getRoleForEmail,
   isGoogleAuthConfigured,
   normalizeEmail,
 } = require('../config/appConfig');
 
 const router = express.Router();
+router.use(require('./adminPasswordReset'));
 const validationErrors = (req) => validationResult(req).array().map(({ path, msg }) => ({ path, msg }));
 const bootstrapAuthorized = (req) => {
   const expected = process.env.ADMIN_BOOTSTRAP_TOKEN;
@@ -87,7 +87,7 @@ router.post('/register', [
 
     // Generate JWT token
     const token = signToken(
-      { userId: user._id, email: user.email, role: user.role },
+      { userId: user._id, email: user.email, role: user.role, tokenVersion: user.tokenVersion || 0 },
       { expiresIn: '7d' }
     );
 
@@ -148,15 +148,9 @@ router.post('/login', [
       });
     }
 
-    const nextRole = getRoleForEmail(user.email, user.role);
-    if (user.role !== nextRole) {
-      user.role = nextRole;
-      await user.save();
-    }
-
     // Generate JWT token
     const token = signToken(
-      { userId: user._id, email: user.email, role: user.role },
+      { userId: user._id, email: user.email, role: user.role, tokenVersion: user.tokenVersion || 0 },
       { expiresIn: '7d' }
     );
 

@@ -58,7 +58,7 @@ const OrderConfirmation: React.FC = () => {
     try {
       toast.loading('Preparing invoice...', { id: 'invoice-download' })
 
-      const token = localStorage.getItem('eroots-token')
+      const token = getAuthToken()
       const response = await fetch(buildInvoiceUrl(invoiceUrl), {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       })
@@ -310,3 +310,4 @@ const OrderConfirmation: React.FC = () => {
 }
 
 export default OrderConfirmation
+import { getAuthToken } from '../utils/authToken'

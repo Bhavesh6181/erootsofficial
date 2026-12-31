@@ -25,6 +25,14 @@ const isConfiguredAdminEmail = (email) => {
   return Boolean(getConfiguredAdminEmail()) && normalizeEmail(email) === getConfiguredAdminEmail();
 };
 
+const canLinkGoogleAdmin = (user, email, claims = {}) => {
+  const authoritative = email.endsWith('@gmail.com') ||
+    (typeof claims.hd === 'string' && email.endsWith('@' + claims.hd.toLowerCase()));
+  return process.env.ENABLE_GOOGLE_ADMIN_LINKING === 'true' &&
+    user?.role === 'admin' && !user.googleId &&
+    isConfiguredAdminEmail(email) && normalizeEmail(user.email) === email && authoritative;
+};
+
 const getRoleForEmail = (email, fallbackRole = 'user') => {
   return isConfiguredAdminEmail(email) ? 'admin' : fallbackRole;
 };
@@ -50,6 +58,7 @@ module.exports = {
   isGoogleAuthConfigured,
   getConfiguredAdminEmail,
   isConfiguredAdminEmail,
+  canLinkGoogleAdmin,
   getRoleForEmail,
   getClientUrl,
 };

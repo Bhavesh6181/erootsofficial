@@ -1,183 +1,91 @@
-import React, { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Star } from 'lucide-react'
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion'
 import { Testimonial } from '../types'
-import { ChevronLeft, ChevronRight, Star, Quote } from 'lucide-react'
 
-interface TestimonialsProps {
-  testimonials: Testimonial[]
+function ReviewAuthor({ review, featured = false }: { review: Testimonial; featured?: boolean }) {
+  const initials = review.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+  return <div className="review-author">
+    <div className={'review-avatar' + (featured ? ' review-avatar-featured' : '')} aria-hidden="true">
+      {review.avatar ? <img src={review.avatar} alt="" /> : initials}
+    </div>
+    <div><h3>{review.name}</h3>{review.company && <p>{review.company}</p>}</div>
+  </div>
 }
 
-const Testimonials: React.FC<TestimonialsProps> = ({ testimonials }) => {
+function ReviewRating({ rating }: { rating: number }) {
+  const value = Math.max(0, Math.min(5, rating || 0))
+  return <div className="review-rating" aria-label={`${value} out of 5 stars`}>
+    {Array.from({ length: 5 }, (_, index) => <Star key={index} size={17} aria-hidden="true" className={index < value ? 'filled' : ''} />)}
+  </div>
+}
+
+function ReviewQuote({ content }: { content: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const isLong = content.length > 260
+  return <>
+    <blockquote className={isLong && !expanded ? 'review-quote-clamped' : undefined}>“{content}”</blockquote>
+    {isLong && <button type="button" className="review-expand" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Show less' : 'Read more'}</button>}
+  </>
+}
+
+export default function Testimonials({ testimonials }: { testimonials: Testimonial[] }) {
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true)
-
+  const reduceMotion = useReducedMotion()
+  const sectionRef = useRef<HTMLElement>(null)
+  const isInView = useInView(sectionRef, { amount: 0.1 })
+  const count = testimonials.length
+  const activeIndex = count ? currentIndex % count : 0
   useEffect(() => {
-    if (!isAutoPlaying || testimonials.length <= 1) return
-
-    const interval = setInterval(() => {
-      setCurrentIndex((prevIndex) => (prevIndex + 1) % testimonials.length)
-    }, 5000)
-
-    return () => clearInterval(interval)
-  }, [isAutoPlaying, testimonials.length])
-
-  const nextTestimonial = () => {
-    setCurrentIndex((prevIndex) => (prevIndex + 1) % testimonials.length)
-    setIsAutoPlaying(false)
+    if (count < 2 || reduceMotion || !isInView) return
+    const timer = window.setTimeout(() => {
+      setCurrentIndex(index => (index + 1) % count)
+    }, 2000)
+    return () => window.clearTimeout(timer)
+  }, [activeIndex, count, reduceMotion, isInView])
+  if (!count) return null
+  const featured = testimonials[activeIndex]
+  const supporting = Array.from({ length: Math.min(2, count - 1) }, (_, index) => testimonials[(activeIndex + index + 1) % count])
+  const move = (direction: number) => {
+    setCurrentIndex(index => (index + direction + count) % count)
   }
-
-  const prevTestimonial = () => {
-    setCurrentIndex((prevIndex) => (prevIndex - 1 + testimonials.length) % testimonials.length)
-    setIsAutoPlaying(false)
-  }
-
-  const goToTestimonial = (index: number) => {
-    setCurrentIndex(index)
-    setIsAutoPlaying(false)
-  }
-
-  if (testimonials.length === 0) return null
-
-  const currentTestimonial = testimonials[currentIndex]
-
-  return (
-    <section className="section-padding bg-gray-50">
-      <div className="container-custom">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="text-center mb-16"
-        >
-          <h2 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">
-            What <span className="text-gradient">Clients Say</span>
-          </h2>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            Don't just take our word for it. Here's what our satisfied clients
-            have to say about working with us.
-          </p>
-        </motion.div>
-
-        <div className="max-w-4xl mx-auto">
-          <div className="relative">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={currentIndex}
-                initial={{ opacity: 0, x: 50 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -50 }}
-                transition={{ duration: 0.5 }}
-                className="bg-white rounded-2xl p-8 md:p-12 shadow-lg relative"
-              >
-                {/* Quote Icon */}
-                <div className="absolute top-6 left-6 text-primary-200">
-                  <Quote size={48} />
-                </div>
-
-                {/* Rating */}
-                <div className="flex justify-center mb-6">
-                  {[...Array(5)].map((_, i) => (
-                    <Star
-                      key={i}
-                      className={`w-6 h-6 ${
-                        i < (currentTestimonial.rating || 5)
-                          ? 'text-yellow-400 fill-current'
-                          : 'text-gray-300'
-                      }`}
-                    />
-                  ))}
-                </div>
-
-                {/* Testimonial Content */}
-                <blockquote className="text-lg md:text-xl text-gray-700 text-center mb-8 leading-relaxed">
-                  "{currentTestimonial.content}"
-                </blockquote>
-
-                {/* Author Info */}
-                <div className="text-center">
-                  <div className="flex items-center justify-center mb-4">
-                    {currentTestimonial.avatar ? (
-                      <img
-                        src={currentTestimonial.avatar}
-                        alt={currentTestimonial.name}
-                        className="w-16 h-16 rounded-full object-cover mr-4"
-                      />
-                    ) : (
-                      <div className="w-16 h-16 rounded-full bg-primary-100 flex items-center justify-center mr-4">
-                        <span className="text-2xl font-bold text-primary-600">
-                          {currentTestimonial.name.charAt(0)}
-                        </span>
-                      </div>
-                    )}
-                    <div>
-                      <h4 className="text-xl font-bold text-gray-900">
-                        {currentTestimonial.name}
-                      </h4>
-                      {currentTestimonial.company && (
-                        <p className="text-gray-600">
-                          {currentTestimonial.company}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
-
-            {/* Navigation Arrows */}
-            {testimonials.length > 1 && (
-              <>
-                <button
-                  onClick={prevTestimonial}
-                  className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-white rounded-full p-3 shadow-lg hover:shadow-xl transition-shadow"
-                  aria-label="Previous testimonial"
-                >
-                  <ChevronLeft className="w-6 h-6 text-gray-600" />
-                </button>
-                <button
-                  onClick={nextTestimonial}
-                  className="absolute right-4 top-1/2 transform -translate-y-1/2 bg-white rounded-full p-3 shadow-lg hover:shadow-xl transition-shadow"
-                  aria-label="Next testimonial"
-                >
-                  <ChevronRight className="w-6 h-6 text-gray-600" />
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Dots Indicator */}
-          {testimonials.length > 1 && (
-            <div className="flex justify-center mt-8 space-x-2">
-              {testimonials.map((_, index) => (
-                <button
-                  key={index}
-                  onClick={() => goToTestimonial(index)}
-                  className={`w-3 h-3 rounded-full transition-colors ${
-                    index === currentIndex
-                      ? 'bg-primary-600'
-                      : 'bg-gray-300 hover:bg-gray-400'
-                  }`}
-                  aria-label={`Go to testimonial ${index + 1}`}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Auto-play toggle */}
-        {testimonials.length > 1 && (
-          <div className="text-center mt-8">
-            <button
-              onClick={() => setIsAutoPlaying(!isAutoPlaying)}
-              className="text-sm text-gray-600 hover:text-gray-800 transition-colors"
-            >
-              {isAutoPlaying ? 'Pause' : 'Resume'} auto-play
-            </button>
-          </div>
-        )}
+  return <section ref={sectionRef} className="site-section home-testimonials" aria-labelledby="testimonials-heading">
+    <div className="site-container">
+      <div className="review-heading-row">
+        <h2 id="testimonials-heading">What our clients say</h2>
+        {count > 1 && <div className="review-arrows">
+          <button type="button" onClick={() => move(-1)} aria-label="Previous testimonial"><ChevronLeft size={18} /></button>
+          <button type="button" onClick={() => move(1)} aria-label="Next testimonial"><ChevronRight size={18} /></button>
+        </div>}
       </div>
-    </section>
-  )
+      <p className="review-intro">Hear from the people who have worked with Eroots Technology.</p>
+      <motion.div
+        initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.05 }}
+        transition={{ duration: .18, ease: 'easeOut' }}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={activeIndex} className="review-layout review-cards"
+          initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+          transition={{ duration: .12, ease: 'easeOut' }}>
+          <article className="review-featured">
+            <div className="review-quote-mark" aria-hidden="true">“</div>
+            <ReviewAuthor review={featured} featured />
+            <ReviewRating rating={featured.rating} />
+            <ReviewQuote key={featured._id || featured.name} content={featured.content} />
+            <Link className="review-case-link" to="/projects">Read case studies <ArrowUpRight size={16} /></Link>
+          </article>
+          {!!supporting.length && <div className="review-supporting">{supporting.map((review, index) =>
+            <article className="review-secondary" key={review._id || index}>
+              <div className="review-secondary-top"><ReviewAuthor review={review} /><ReviewRating rating={review.rating} /></div>
+              <ReviewQuote key={review._id || review.name} content={review.content} />
+            </article>)}</div>}
+        </motion.div>
+      </AnimatePresence>
+      </motion.div>
+    </div>
+  </section>
 }
-
-export default Testimonials

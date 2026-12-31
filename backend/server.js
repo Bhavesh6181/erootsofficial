@@ -3,13 +3,14 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const session = require('express-session');
 const { passport } = require('./config/passport');
-const { getJwtSecret, getSessionSecret } = require('./config/security');
+const { getJwtSecret } = require('./config/security');
+const { validateProductionConfig } = require('./config/productionConfig');
 
 const app = express();
 
 getJwtSecret();
+validateProductionConfig(process.env);
 
 // Trust proxy - required when behind reverse proxy (Render, Heroku, etc.)
 app.set('trust proxy', 1);
@@ -26,38 +27,20 @@ const allowedOrigins = [...new Set([
   ...(process.env.NODE_ENV === 'development'
     ? ['http://localhost:3000', 'http://localhost:5173']
     : []),
-  'https://eroots.com',
-  'https://www.eroots.com',
-  'https://erootsofficial.vercel.app',
-  'https://www.erootstech.com',
-  'https://erootswebsite-lbvmfuqx.onslate.in'
+  ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL.replace(/\/$/, '')] : [])
 ])];
-
-console.log('CORS allowed origins:', allowedOrigins);
 
 const corsOptions = {
   origin: function(origin, callback) {
-    console.log('CORS check - Request from origin:', origin);
-    
-    // Allow requests with no origin (like mobile apps or curl requests)
     if (!origin) return callback(null, true);
-    
-    if (allowedOrigins.indexOf(origin) !== -1) {
-      console.log('✅ CORS allowed for origin:', origin);
-      callback(null, true);
-    } else {
-      console.log('❌ CORS blocked for origin:', origin);
-      console.log('Allowed origins are:', allowedOrigins);
-      callback(null, false);
-    }
+    callback(null, allowedOrigins.includes(origin));
   },
   credentials: true
 };
 
-// Catalyst currently supplies CORS headers for the mapped custom domain.
-// Avoid emitting a second Allow-Origin header for that origin.
+// Enable only when the hosting proxy is configured to own all CORS headers.
 app.use((req, res, next) => {
-  if (req.get('Origin') === 'https://www.erootstech.com') return next();
+  if (process.env.CORS_PLATFORM_MANAGED === 'true') return next();
   return cors(corsOptions)(req, res, next);
 });
 app.options('/api/*', (req, res) => res.sendStatus(204));
@@ -98,22 +81,8 @@ app.use('/api/auth/login', authLimiter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Session configuration for OAuth
-app.use(session({
-  secret: getSessionSecret(),
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    secure: process.env.NODE_ENV === 'production',
-    httpOnly: true,
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-    maxAge: 24 * 60 * 60 * 1000 // 24 hours
-  }
-}));
-
-// Initialize Passport
+// OAuth uses a short-lived state cookie and JWTs, so no instance-local sessions are needed.
 app.use(passport.initialize());
-app.use(passport.session());
 
 // Connect to MongoDB
 const connectDB = require('./config/database');
@@ -146,6 +115,7 @@ app.get('/api/health', (req, res) => {
     timestamp: new Date().toISOString()
   });
 });
+app.get('/api/live', (req, res) => res.json({ status: 'OK' }));
 
 
 // Error handling middleware

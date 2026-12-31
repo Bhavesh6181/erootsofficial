@@ -1,124 +1,49 @@
-import React, { useEffect, useState } from 'react'
-import { Helmet } from 'react-helmet-async'
-import { ArrowLeft } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
-import { Service } from '../types'
-import { api } from '../utils/api'
-import { canUseDemoFallbacks } from '../utils/runtime'
-import ServicesGrid from '../components/Services'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowUpRight, Workflow } from 'lucide-react'
+import { serviceCatalog } from '../data/serviceCatalog'
+import { serviceDivisions } from '../data/serviceDivisions'
 
-const demoServices: Service[] = [
-  {
-    title: 'Embedded Systems Development',
-    description: 'Custom embedded solutions for reliable field deployments.',
-    icon: '[ES]',
-    features: ['Microcontroller Programming', 'Hardware Integration', 'Firmware Development'],
-  },
-  {
-    title: 'IoT Solutions',
-    description: 'Connected systems, sensor pipelines, and remote monitoring.',
-    icon: '[IoT]',
-    features: ['Sensor Networks', 'Cloud Integration', 'Data Analytics'],
-  },
-  {
-    title: 'PCB Design & Layout',
-    description: 'Production-focused schematic capture and manufacturable layouts.',
-    icon: '[PCB]',
-    features: ['Schematic Design', 'Layout Optimization', 'Prototyping'],
-  },
-]
-
-const Services: React.FC = () => {
-  const [services, setServices] = useState<Service[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+export default function Services() {
+  const { hash } = useLocation()
   const navigate = useNavigate()
-
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [])
-
-  useEffect(() => {
-    const fetchServices = async () => {
-      try {
-        const response = await api.get('/services')
-        setServices(response.data.data)
-        setLoadError(null)
-      } catch (error) {
-        console.error('Error fetching services:')
-
-        if (canUseDemoFallbacks) {
-          setServices(demoServices)
-          setLoadError(null)
-        } else {
-          setServices([])
-          setLoadError('Services are currently unavailable. Please contact us directly.')
-        }
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchServices()
-  }, [])
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading services...</p>
-        </div>
-      </div>
-    )
-  }
+  const automation = hash === '#automation'
+  const services = automation ? serviceDivisions.find(division => division.id === 'automation')!.services : serviceCatalog
 
   return (
-    <>
-      <Helmet>
-        <title>Services - Eroots Technology</title>
-        <meta
-          name="description"
-          content="Professional engineering services including embedded systems, IoT development, PCB design, antenna design, and web development."
-        />
-      </Helmet>
-
-      <div className="min-h-screen pt-16 relative">
-        <div className="absolute inset-0 bg-white/80 backdrop-blur-sm"></div>
-        <div className="relative z-10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-            <div className="mb-12">
-              <button
-                onClick={() => navigate('/')}
-                className="inline-flex items-center text-gray-600 hover:text-gray-900 mb-6"
-              >
-                <ArrowLeft className="w-5 h-5 mr-2" />
-                Back to Home
-              </button>
-
-              <div className="text-center">
-                <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">
-                  Our <span className="text-gradient">Services</span>
-                </h1>
-                <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-                  We provide engineering services built for real deployment, manufacturability, and support.
-                </p>
+    <section className="services-directory">
+      <div className="services-directory-inner">
+        <header className="services-directory-heading">
+          <h1>Our <em>engineering services</em></h1>
+          <p>End-to-end capabilities across hardware, embedded systems, connected devices, and digital development.</p>
+        </header>
+        <div className="services-directory-filters" aria-label="Service divisions">
+          <button type="button" aria-pressed={!automation} onClick={() => navigate('/services', { replace: true })}>
+            Engineering Solutions <span>{serviceCatalog.length}</span>
+          </button>
+          <button type="button" aria-pressed={automation} onClick={() => navigate('/services#automation', { replace: true })}>
+            Automation <span>{serviceDivisions.find(division => division.id === 'automation')!.services.length}</span>
+          </button>
+        </div>
+        <div className="services-directory-grid">
+          {services.map((service, index) => (
+            <article className="services-directory-card" key={service.slug}>
+              <h2><span>{String(index + 1).padStart(2, '0')} / </span>{service.title}</h2>
+              <p>{service.description}</p>
+              <img src={service.image} alt="" loading={index < 3 ? 'eager' : 'lazy'} />
+              <div className="services-directory-card-footer">
+                <div>{service.features.map(feature => <span key={feature}>{feature}</span>)}</div>
+                <Link to={`/services/${service.slug}`} aria-label={`View ${service.title}`}><ArrowUpRight size={15} /></Link>
               </div>
-            </div>
-
-            {services.length === 0 ? (
-              <div className="bg-white rounded-xl shadow-lg p-8 text-center">
-                <h2 className="text-2xl font-semibold text-gray-900 mb-3">Services Unavailable</h2>
-                <p className="text-gray-600">{loadError || 'Please use the contact form or call us for assistance.'}</p>
-              </div>
-            ) : (
-              <ServicesGrid services={services} hideHeader={true} />
-            )}
-          </div>
+            </article>
+          ))}
+          <article className="services-directory-cta">
+            <Workflow size={24} strokeWidth={1.5} aria-hidden="true" />
+            <h2>Need a Custom Solution?</h2>
+            <p>Have a unique engineering requirement? Let’s scope, prototype, and build your custom system together.</p>
+            <Link to="/contact">Request a Project <ArrowUpRight size={15} /></Link>
+          </article>
         </div>
       </div>
-    </>
+    </section>
   )
 }
-
-export default Services

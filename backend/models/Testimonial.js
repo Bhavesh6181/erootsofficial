@@ -32,6 +32,8 @@ const testimonialSchema = new mongoose.Schema({
     max: 5,
     default: 5,
   },
+  projectType: { type: String, trim: true, maxlength: 50 },
+  assessment: { type: Map, of: { type: Number, min: 1, max: 5 } },
   avatar: {
     type: String,
   },

@@ -283,6 +283,7 @@ const TestimonialsManagement: React.FC = () => {
                   <label className="mb-2 block text-sm font-semibold text-gray-900">Email *</label>
                   <input
                     type="email"
+                    placeholder="info@erootstech.com"
                     value={formData.email || ''}
                     onChange={(event) => setFormData((prev) => ({ ...prev, email: event.target.value }))}
                     className="w-full rounded-lg border border-gray-300 px-4 py-3 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary-500"

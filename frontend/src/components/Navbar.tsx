@@ -1,232 +1,198 @@
-import React, { useState, useEffect, useRef } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Menu, X, ShoppingCart, User, LogOut, Settings, Package } from 'lucide-react'
-import { useCart } from '../contexts/CartContext'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { ArrowUpRight, ChevronDown, ChevronRight, Menu, X, UserRound } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
-import Logo from './Logo'
+import { serviceDivisions } from '../data/serviceDivisions'
+import './Navbar.css'
 
-const Navbar: React.FC = () => {
-  const [isOpen, setIsOpen] = useState(false)
-  const [showUserMenu, setShowUserMenu] = useState(false)
-  const location = useLocation()
-  const navigate = useNavigate()
-  const { getTotalItems } = useCart()
-  const { user, logout } = useAuth()
-  const userMenuRef = useRef<HTMLDivElement>(null)
+const destinations = [
+  { label: 'Home', to: '/' },
+  { label: 'Services', to: '/services' },
+  { label: 'Projects', to: '/projects' },
+  { label: 'Store', to: '/store' },
+  { label: 'Contact', to: '/contact' },
+]
 
-  // Close user menu when clicking outside
+export default function Navbar() {
+  const { pathname, hash } = useLocation()
+  const { user } = useAuth()
+  const [scrolled, setScrolled] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [servicesOpen, setServicesOpen] = useState(false)
+  const [mobileServicesOpen, setMobileServicesOpen] = useState(false)
+  const [expandedDivision, setExpandedDivision] = useState<string | null>('it-services')
+  const servicesButtonRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const closeTimer = useRef<number | undefined>(undefined)
+
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setShowUserMenu(false)
-      }
-    }
+    const update = () => setScrolled(window.scrollY > 8)
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
 
-    document.addEventListener('mousedown', handleClickOutside)
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 900px)')
+    const resize = () => {
+      if (query.matches && dialogRef.current?.open) dialogRef.current.close()
+    }
+    query.addEventListener('change', resize)
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
+      query.removeEventListener('change', resize)
+      window.clearTimeout(closeTimer.current)
     }
   }, [])
 
-  const navItems = [
-    { name: 'Home', href: '/' },
-    { name: 'Services', href: '/services' },
-    { name: 'Projects', href: '/projects' },
-    { name: 'Store', href: '/store' },
-    { name: 'Contact', href: '/contact' },
-  ]
+  useEffect(() => {
+    if (!menuOpen) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previous }
+  }, [menuOpen])
 
-  const isActive = (href: string) => {
-    if (href === '/') return location.pathname === '/'
-    if (href.startsWith('/#')) return location.hash === href.slice(1)
-    return location.pathname === href
+  useEffect(() => {
+    if (!servicesOpen) return
+    const dismiss = (event: PointerEvent) => {
+      if (!(event.target as Element).closest('.er-services-nav')) setServicesOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [servicesOpen])
+
+  const openMenu = () => {
+    setClosing(false)
+    dialogRef.current?.showModal()
+    setMenuOpen(true)
   }
 
-  const handleNavClick = (href: string) => {
-    setIsOpen(false)
-    navigate(href)
+  const closeMenu = () => {
+    if (closeTimer.current !== undefined) return
+    setClosing(true)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    closeTimer.current = window.setTimeout(() => {
+      dialogRef.current?.close()
+      closeTimer.current = undefined
+    }, reduced ? 0 : 180)
   }
 
-  return (
-    <>
-      {/* Skip to content link for accessibility */}
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-[60] bg-primary-600 text-white px-4 py-2 rounded-md font-medium focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
-      >
-        Skip to main content
-      </a>
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-200">
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8">
-        <div className="flex items-center justify-between h-14 sm:h-16">
-          
-          {/* Logo */}
-          <Link to="/" className="flex items-center flex-shrink-0">
-            <Logo size="sm" />
-          </Link>
+  const onClosed = () => {
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = undefined
+    setMenuOpen(false)
+    setClosing(false)
+    setMobileServicesOpen(false)
+    setExpandedDivision('it-services')
+    toggleRef.current?.focus({ preventScroll: true })
+  }
 
-          {/* Desktop Navigation */}
-          <div className="hidden lg:flex items-center space-x-6 xl:space-x-8">
-            {navItems.map((item) => (
-              <button
-                key={item.name}
-                onClick={() => handleNavClick(item.href)}
-                className={`font-medium transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 rounded-md px-2 py-1 ${
-                  isActive(item.href)
-                    ? 'text-primary-600'
-                    : 'text-gray-700 hover:text-primary-600'
-                }`}
-                aria-current={isActive(item.href) ? 'page' : undefined}
-              >
-                {item.name}
-              </button>
-            ))}
+  const renderLinks = (mobile: boolean) => destinations.map(({ label, to }) => {
+    const active = to === '/'
+      ? pathname === '/' && !hash
+      : pathname === to || pathname.startsWith(to + '/')
+    if (label === 'Services') return <div key={to} className="er-services-nav"
+      onMouseEnter={mobile ? undefined : () => setServicesOpen(true)}
+      onMouseLeave={mobile ? undefined : () => { setServicesOpen(false); setExpandedDivision('it-services') }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          if (mobile) setMobileServicesOpen(false)
+          else setServicesOpen(false)
+        }
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          if (mobile) setMobileServicesOpen(false)
+          else { setServicesOpen(false); servicesButtonRef.current?.focus() }
+        }
+      }}>
+      <button ref={mobile ? undefined : servicesButtonRef} type="button"
+        className={`er-nav-link er-services-trigger${active ? ' er-nav-current' : ''}`}
+        aria-expanded={mobile ? mobileServicesOpen : servicesOpen}
+        aria-controls={mobile ? 'mobile-services-menu' : 'desktop-services-menu'}
+        onClick={() => mobile ? setMobileServicesOpen(value => !value) : setServicesOpen(true)}>
+        Services <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {(mobile ? mobileServicesOpen : servicesOpen) && <div className={`er-services-menu${expandedDivision ? ' er-services-menu-expanded' : ''}`}
+        id={mobile ? 'mobile-services-menu' : 'desktop-services-menu'}
+        style={mobile ? undefined : { left: Math.min(-24, window.innerWidth - (servicesButtonRef.current?.getBoundingClientRect().left ?? 0) - (expandedDivision ? 470 : 220) - 12) }}>
+        <div className="er-services-menu-heading">Services</div>
+        {serviceDivisions.map((division, index) => {
+          const expanded = expandedDivision === division.id
+          const panelId = `${mobile ? 'mobile' : 'desktop'}-${division.id}-options`
+          return <div className="er-services-division" key={division.id} style={{ '--division-row': index + 2 } as CSSProperties}>
+            <button type="button" className="er-services-division-toggle" aria-expanded={expanded} aria-controls={panelId}
+              onClick={() => setExpandedDivision(division.id)}
+              onMouseEnter={mobile ? undefined : () => setExpandedDivision(division.id)}
+              onFocus={() => setExpandedDivision(division.id)}>
+              <strong>{division.title}</strong><ChevronRight size={16} className="er-services-division-chevron" />
+            </button>
+            <div className="er-services-options" id={panelId} hidden={!expanded}>
+              <p>{division.title}</p>
+              {division.services.map(service => <Link key={service.slug} to={'/services/' + service.slug}
+                onClick={() => { setServicesOpen(false); setExpandedDivision('it-services'); if (mobile) closeMenu() }}>
+                <span>{service.title}</span><ArrowUpRight size={13} aria-hidden="true" />
+              </Link>)}
+            </div>
           </div>
+        })}
+      </div>}
+    </div>
+    return <Link
+      key={to}
+      to={to}
+      className={`er-nav-link${label === 'Contact' ? ' er-nav-contact' : ''}${active ? ' er-nav-current' : ''}`}
+      aria-current={active ? 'page' : undefined}
+      onClick={mobile ? closeMenu : undefined}
+    >
+      <span>{label}</span>
+      {label === 'Contact' && <ArrowUpRight size={16} strokeWidth={1.8} aria-hidden="true" />}
+    </Link>
+  })
 
-          {/* Right side buttons */}
-          <div className="flex items-center space-x-2 sm:space-x-4">
-            <Link
-              to="/cart"
-              className="relative p-1.5 sm:p-2 text-gray-700 hover:text-primary-600 transition-colors group touch-target focus-ring rounded-md"
-              aria-label="Shopping cart"
-            >
-              <ShoppingCart size={18} className="sm:w-5 sm:h-5" />
-              {getTotalItems() > 0 && (
-                <>
-                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-4 w-4 sm:h-5 sm:w-5 flex items-center justify-center animate-pulse text-xs">
-                    {getTotalItems()}
-                  </span>
-                  <div className="absolute -top-2 -right-2 w-4 h-4 sm:w-6 sm:h-6 bg-green-400 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-300 animate-ping"></div>
-                </>
-              )}
-            </Link>
-
-            {/* User Menu */}
-            {user ? (
-              <div className="relative" ref={userMenuRef}>
-                <button
-                  onClick={() => setShowUserMenu(!showUserMenu)}
-                  className="flex items-center space-x-1 sm:space-x-2 p-1.5 sm:p-2 text-gray-700 hover:text-primary-600 transition-colors"
-                >
-                  {user.profilePicture ? (
-                    <img
-                      src={user.profilePicture}
-                      alt={user.name || user.email}
-                      className="w-6 h-6 sm:w-8 sm:h-8 rounded-full border-2 border-gray-200"
-                    />
-                  ) : (
-                    <div className="w-6 h-6 sm:w-8 sm:h-8 bg-primary-100 rounded-full flex items-center justify-center">
-                      <User size={14} className="text-primary-600 sm:w-4 sm:h-4" />
-                    </div>
-                  )}
-                  <span className="hidden sm:block text-sm font-medium">
-                    {user.name || user.email.split('@')[0]}
-                  </span>
-                </button>
-
-                <AnimatePresence>
-                  {showUserMenu && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50"
-                    >
-                      <div className="px-4 py-2 border-b border-gray-100">
-                        <p className="text-sm font-medium text-gray-900">{user.name || 'User'}</p>
-                        <p className="text-xs text-gray-500">{user.email}</p>
-                        <p className="text-xs text-gray-400 mt-1">Role: {user.role}</p>
-                      </div>
-                      {user.role === 'admin' ? (
-                        <Link
-                          to="/admin"
-                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                          onClick={() => setShowUserMenu(false)}
-                        >
-                          <Settings size={16} className="mr-2" />
-                          Admin Panel
-                        </Link>
-                      ) : (
-                        <Link
-                          to="/my-orders"
-                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                          onClick={() => setShowUserMenu(false)}
-                        >
-                          <Package size={16} className="mr-2" />
-                          My Orders
-                        </Link>
-                      )}
-                      <button
-                        onClick={() => {
-                          logout()
-                          setShowUserMenu(false)
-                        }}
-                        className="flex items-center w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50"
-                      >
-                        <LogOut size={16} className="mr-2" />
-                        Sign Out
-                      </button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            ) : (
-              <Link
-                to="/admin"
-                className="p-1.5 sm:p-2 text-gray-700 hover:text-primary-600 transition-colors touch-target focus-ring rounded-md"
-                aria-label="Admin login"
-              >
-                <User size={18} className="sm:w-5 sm:h-5" />
-              </Link>
-            )}
-
-            {/* Mobile menu button */}
-            <button
-              onClick={() => setIsOpen(!isOpen)}
-              className="lg:hidden p-1.5 sm:p-2 text-gray-700 hover:text-primary-600 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 rounded-md"
-              aria-label={isOpen ? "Close navigation menu" : "Open navigation menu"}
-              aria-expanded={isOpen}
-            >
-              {isOpen ? <X size={20} className="sm:w-6 sm:h-6" /> : <Menu size={20} className="sm:w-6 sm:h-6" />}
+  return <>
+    <a className="er-nav-skip" href="#main-content">Skip to main content</a>
+    <header className={`er-nav-header${pathname === '/' ? ' er-nav-home' : ''}${scrolled ? ' er-nav-scrolled' : ''}`}>
+      <div className="er-nav-inner">
+        <Link to="/" className="er-nav-brand" aria-label="Eroots Technology home">
+          <img src="/images/eroots-logo.png" alt="" />
+          <span className="er-nav-wordmark">
+            <strong>Eroots</strong>
+            <span>Technology</span>
+          </span>
+        </Link>
+        <nav className="er-nav-desktop" aria-label="Main navigation">{renderLinks(false)}<Link className={`er-nav-link er-nav-account${pathname === '/login' ? ' er-nav-current' : ''}`} to="/login" aria-current={pathname === '/login' ? 'page' : undefined}><UserRound size={16} /> {user ? 'Account' : 'Login'}</Link></nav>
+        <button
+          ref={toggleRef}
+          type="button"
+          className="er-nav-toggle"
+          aria-label="Open navigation"
+          aria-expanded={menuOpen}
+          aria-controls="er-nav-dialog"
+          onClick={openMenu}
+        ><Menu size={23} aria-hidden="true" /></button>
+      </div>
+      <dialog
+        ref={dialogRef}
+        id="er-nav-dialog"
+        className={`er-nav-dialog${closing ? ' er-nav-closing' : ''}`}
+        aria-label="Navigation menu"
+        onCancel={event => { event.preventDefault(); closeMenu() }}
+        onClose={onClosed}
+        onClick={event => { if (event.target === event.currentTarget) closeMenu() }}
+      >
+        <div className="er-nav-drawer">
+          <div className="er-nav-drawer-heading">
+            <span>Navigation</span>
+            <button type="button" className="er-nav-toggle" aria-label="Close navigation" onClick={closeMenu} autoFocus>
+              <X size={23} aria-hidden="true" />
             </button>
           </div>
+          <nav aria-label="Mobile navigation">{renderLinks(true)}<Link className="er-nav-link er-nav-account" to="/login" onClick={closeMenu}><UserRound size={17} /> {user ? 'Account' : 'Login'}</Link></nav>
         </div>
-
-        {/* Mobile Navigation */}
-        <AnimatePresence>
-          {isOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="lg:hidden border-t border-gray-200 bg-white"
-              role="navigation"
-              aria-label="Mobile navigation"
-            >
-              <div className="py-3 space-y-1">
-                {navItems.map((item) => (
-                  <button
-                    key={item.name}
-                    onClick={() => handleNavClick(item.href)}
-                    className={`block w-full text-left px-4 py-4 font-medium transition-colors duration-200 touch-target focus-ring rounded-md mx-2 ${
-                      isActive(item.href)
-                        ? 'text-primary-600 bg-primary-50 border-r-2 border-primary-600'
-                        : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                    }`}
-                    aria-current={isActive(item.href) ? 'page' : undefined}
-                  >
-                    {item.name}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </nav>
-    </>
-  )
+      </dialog>
+    </header>
+  </>
 }
-
-export default Navbar

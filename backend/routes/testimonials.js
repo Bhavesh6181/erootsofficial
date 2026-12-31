@@ -70,6 +70,9 @@ router.post('/submit', [
   body('content').trim().notEmpty().isLength({ max: 500 }),
   body('rating').isInt({ min: 1, max: 5 }),
   body('company').trim().isLength({ max: 100 }).optional(),
+  body('projectType').optional({ checkFalsy: true }).isIn(['Embedded / PCB', 'IoT & Wireless', 'Automation', 'Mechanical CAD', 'Components']),
+  body('assessment').optional().custom(value => value && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, score]) =>
+    ['Engineering Quality', 'Communication', 'Delivery & Timing', 'Technical Support'].includes(key) && Number.isInteger(score) && score >= 1 && score <= 5)),
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -87,6 +90,8 @@ router.post('/submit', [
       company: req.body.company,
       content: req.body.content,
       rating: req.body.rating,
+      projectType: req.body.projectType || undefined,
+      assessment: req.body.assessment,
       status: 'pending',
       featured: false,
     });

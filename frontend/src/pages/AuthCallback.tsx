@@ -26,8 +26,8 @@ const AuthCallback: React.FC = () => {
         }
 
         if (token) {
-          await handleGoogleCallback(token)
-          navigate('/')
+          const user = await handleGoogleCallback(token)
+          navigate(user.role === 'admin' ? '/admin' : '/', { replace: true })
         } else {
           setError('No authentication token received.')
           setIsLoading(false)

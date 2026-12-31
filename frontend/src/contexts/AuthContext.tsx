@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { User, AuthContextType } from '../types'
 import { api, API_BASE_URL } from '../utils/api'
+import { clearAuthToken, getAuthToken, saveAuthToken } from '../utils/authToken'
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
@@ -17,7 +18,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    const token = localStorage.getItem('eroots-token')
+    const token = getAuthToken()
     if (token) {
       // Verify token with backend
       verifyToken()
@@ -31,19 +32,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await api.get('/auth/verify')
       setUser(response.data.data.user)
     } catch (error) {
-      localStorage.removeItem('eroots-token')
+      clearAuthToken()
     } finally {
       setIsLoading(false)
     }
   }
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, remember = true) => {
     try {
       const response = await api.post('/auth/login', { email, password })
 
       const { token, user: userData } = response.data.data
 
-      localStorage.setItem('eroots-token', token)
+      saveAuthToken(token, remember)
       setUser(userData)
     } catch (error: any) {
       throw new Error(error.response?.data?.message || 'Login failed')
@@ -51,14 +52,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }
 
   const logout = async () => {
-    const token = localStorage.getItem('eroots-token')
+    const token = getAuthToken()
     try {
       if (token) await api.post('/auth/logout', {}, { headers: { Authorization: 'Bearer ' + token } })
     } catch {
       window.alert('Signed out on this device. Server-side logout could not be confirmed.')
     } finally {
-      if (localStorage.getItem('eroots-token') === token) {
-        localStorage.removeItem('eroots-token')
+      if (getAuthToken() === token) {
+        clearAuthToken()
         setUser(null)
       }
     }
@@ -72,7 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleGoogleCallback = async (token: string) => {
     try {
       // Store token first
-      localStorage.setItem('eroots-token', token)
+      saveAuthToken(token)
 
       // Wait a bit to ensure localStorage is updated
       await new Promise(resolve => setTimeout(resolve, 100))
@@ -84,8 +85,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       })
       setUser(response.data.data.user)
+        return response.data.data.user as User
     } catch (error) {
-      localStorage.removeItem('eroots-token')
+      clearAuthToken()
       throw new Error('Authentication failed')
     }
   }

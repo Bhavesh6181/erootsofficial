@@ -24,7 +24,7 @@ const Breadcrumb: React.FC = () => {
       currentPath += `/${segment}`
       
       // Convert segment to readable label
-      const label = segment
+      const label = segment === 'faq' ? 'FAQ' : segment
         .split('-')
         .map(word => word.charAt(0).toUpperCase() + word.slice(1))
         .join(' ')
@@ -42,7 +42,7 @@ const Breadcrumb: React.FC = () => {
 
   return (
     <nav 
-      className="bg-gray-50 border-b border-gray-200 py-3 px-4 sm:px-6 lg:px-8"
+      className={`bg-gray-50 border-b border-gray-200 py-3 px-4 sm:px-6 lg:px-8 ${location.pathname === '/faq' ? 'faq-breadcrumb' : ''}`}
       aria-label="Breadcrumb"
     >
       <div className="max-w-7xl mx-auto">

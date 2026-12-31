@@ -50,7 +50,7 @@ const AdminDashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="admin-dashboard min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-white shadow-sm border-b border-gray-200">
         <div className="px-4 sm:px-6 py-4 sm:py-6">
@@ -78,7 +78,7 @@ const AdminDashboard: React.FC = () => {
 
       <div className="flex flex-col lg:flex-row">
         {/* Sidebar */}
-        <div className="w-full lg:w-64 bg-white shadow-sm lg:min-h-screen">
+        <div className="admin-dashboard-nav w-full lg:w-64 bg-white shadow-sm lg:min-h-screen">
           <nav className="mt-4 lg:mt-8">
             <div className="flex flex-wrap lg:flex-col">
               {tabs.map((tab) => {
@@ -106,7 +106,7 @@ const AdminDashboard: React.FC = () => {
         </div>
 
         {/* Main Content */}
-        <div className="flex-1 p-4 sm:p-6">
+        <div className="admin-dashboard-content flex-1 p-4 sm:p-6">
           <motion.div
             key={activeTab}
             initial={{ opacity: 0, y: 20 }}

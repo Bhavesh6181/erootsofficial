@@ -340,7 +340,7 @@ const Checkout: React.FC = () => {
                             value={userInfo.email}
                             onChange={(event) => handleInputChange('email', event.target.value)}
                             className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-3 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary-500"
-                            placeholder="Enter your email"
+                            placeholder="info@erootstech.com"
                           />
                         </div>
                       </div>

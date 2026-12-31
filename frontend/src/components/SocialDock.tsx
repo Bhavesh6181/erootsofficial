@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Phone, Mail, MessageSquare, X as CloseIcon } from 'lucide-react'
 
@@ -14,27 +14,6 @@ const SocialDock: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false)
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   
-  // Track position and side for dragging and snapping
-  const [position, setPosition] = useState({ x: 24, y: 300 })
-  const [side, setSide] = useState<'left' | 'right'>('left')
-  const [isDragging, setIsDragging] = useState(false)
-
-  // Initialize position to vertically centered on mount
-  useEffect(() => {
-    const handleResize = () => {
-      const windowHeight = window.innerHeight;
-      const initialY = windowHeight / 2 - 28; // Center vertically (56px is orb height)
-      setPosition(prev => ({
-        x: prev.x,
-        y: Math.max(24, Math.min(windowHeight - 80, initialY))
-      }));
-    };
-
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
   // Custom SVG Icons for high fidelity brand representation
   const WhatsAppIcon = () => (
     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
@@ -105,59 +84,15 @@ const SocialDock: React.FC = () => {
     }
   ]
 
-  // Snapping logic on Drag End
-  const handleDragEnd = (event: any, info: any) => {
-    setIsDragging(false);
-    const pointerX = info.point.x;
-    const pointerY = info.point.y;
-    const windowWidth = window.innerWidth;
-    const windowHeight = window.innerHeight;
-    
-    // Determine nearest edge (left or right)
-    const isLeft = pointerX < windowWidth / 2;
-    const snapX = isLeft ? 24 : windowWidth - 56 - 24; // 56 is button width, 24 is margin
-    
-    // Constrain Y inside viewport limits
-    const snapY = Math.max(24, Math.min(windowHeight - 56 - 24, pointerY - 28)); // 28 is half button height
-    
-    setSide(isLeft ? 'left' : 'right');
-    setPosition({ x: snapX, y: snapY });
-  };
-
   return (
-    <div className="fixed inset-0 pointer-events-none z-50">
+    <div className="social-dock fixed bottom-6 left-6 pointer-events-none z-50">
       <motion.div
-        drag
-        dragMomentum={false}
-        dragElastic={0.1}
-        dragConstraints={{
-          left: 12,
-          right: window.innerWidth - 56 - 12,
-          top: 12,
-          bottom: window.innerHeight - 56 - 12
-        }}
-        onDragStart={() => {
-          setIsDragging(true);
-          setIsOpen(false); // Auto-collapse menu when dragging starts
-        }}
-        onDragEnd={handleDragEnd}
-        animate={{ 
-          x: position.x, 
-          y: position.y,
-          scale: isDragging ? 1.08 : 1
-        }}
-        transition={{ type: 'spring', stiffness: 220, damping: 20 }}
-        className="absolute pointer-events-auto flex items-center select-none"
-        style={{
-          flexDirection: side === 'left' ? 'row' : 'row-reverse'
-        }}
+        className="pointer-events-auto flex items-center select-none"
       >
         {/* Main Floating Trigger Button / Orb */}
         <motion.button
-          onClick={() => {
-            if (!isDragging) setIsOpen(!isOpen);
-          }}
-          className="w-14 h-14 rounded-full flex items-center justify-center text-white shadow-2xl relative border border-white/15 bg-slate-950/85 backdrop-blur-md cursor-grab active:cursor-grabbing z-20"
+          onClick={() => setIsOpen(!isOpen)}
+          className="w-14 h-14 rounded-full flex items-center justify-center text-white shadow-2xl relative border border-white/15 bg-slate-950/85 backdrop-blur-md cursor-pointer z-20"
           style={{
             boxShadow: isOpen 
               ? '0 0 25px rgba(59, 130, 246, 0.45), 0 8px 30px rgba(0,0,0,0.45)' 
@@ -186,29 +121,26 @@ const SocialDock: React.FC = () => {
         <AnimatePresence>
           {isOpen && (
             <motion.div
-              className="flex items-center bg-slate-950/75 dark:bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-full py-2 px-3 shadow-[0_8px_32px_rgba(0,0,0,0.3)] gap-2.5 z-10 relative"
+              className="social-dock-menu flex items-center bg-slate-950/75 dark:bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-full py-2 px-3 shadow-[0_8px_32px_rgba(0,0,0,0.3)] gap-2.5 z-10 relative"
               initial={{ 
                 opacity: 0, 
                 width: 0,
-                x: side === 'left' ? -20 : 20,
+                x: -20,
                 scale: 0.8
               }}
               animate={{ 
                 opacity: 1, 
                 width: 'auto',
-                x: side === 'left' ? 12 : -12,
+                x: 12,
                 scale: 1
               }}
               exit={{ 
                 opacity: 0, 
                 width: 0,
-                x: side === 'left' ? -20 : 20,
+                x: -20,
                 scale: 0.8
               }}
               transition={{ type: 'spring', stiffness: 240, damping: 22 }}
-              style={{
-                flexDirection: side === 'left' ? 'row' : 'row-reverse'
-              }}
             >
               {socialItems.map((item, index) => (
                 <motion.div
