@@ -25,7 +25,7 @@ export default defineConfig(({ command, mode }) => {
     },
   },
   server: {
-    port: 5173,
+      port: Number(process.env.ZC_SLATE_PORT) || 5173,
     proxy: {
       '/api': {
         target: 'http://localhost:5000',
