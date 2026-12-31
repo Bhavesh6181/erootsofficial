@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateProductionConfig } = require('../config/productionConfig');
+const { validateProductionConfig, normalizeOrigin } = require('../config/productionConfig');
 
 const valid = {
   NODE_ENV: 'production',
@@ -9,6 +9,14 @@ const valid = {
   CLIENT_URL: 'https://site.example.invalid',
   CORS_ORIGIN: 'https://site.example.invalid,https://preview.example.invalid'
 };
+
+test('legacy hostnames normalize to HTTPS without allowing unsafe origins', () => {
+  assert.equal(normalizeOrigin('www.erootstech.com'), 'https://www.erootstech.com');
+  assert.equal(normalizeOrigin('erootsofficial.vercel.app'), 'https://erootsofficial.vercel.app');
+  for (const value of ['*', 'http://example.com', 'https://example.com/path', 'https://user@example.com']) {
+    assert.equal(normalizeOrigin(value), null);
+  }
+});
 
 test('production settings require secure URLs and strong JWT configuration', () => {
   assert.doesNotThrow(() => validateProductionConfig(valid));

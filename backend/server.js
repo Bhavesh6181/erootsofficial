@@ -5,7 +5,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { passport } = require('./config/passport');
 const { getJwtSecret } = require('./config/security');
-const { validateProductionConfig } = require('./config/productionConfig');
+const { validateProductionConfig, normalizeOrigin } = require('./config/productionConfig');
 
 const app = express();
 
@@ -20,7 +20,7 @@ app.use(helmet());
 
 // CORS configuration - support multiple origins
 const configuredOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',').map(origin => origin.trim()).filter(Boolean)
+  ? process.env.CORS_ORIGIN.split(',').map(normalizeOrigin).filter(Boolean)
   : [];
 const allowedOrigins = [...new Set([
   ...configuredOrigins,
@@ -41,6 +41,10 @@ const corsOptions = {
 // Enable only when the hosting proxy is configured to own all CORS headers.
 app.use((req, res, next) => {
   if (process.env.CORS_PLATFORM_MANAGED === 'true') return next();
+  // AppSail's mapped-domain proxy already supplies CORS for the primary
+  // client origin. Avoid emitting duplicate headers, which browsers reject.
+  if (process.env.X_ZOHO_CATALYST_LISTEN_PORT &&
+      req.headers.origin === process.env.CLIENT_URL?.replace(/\/$/, '')) return next();
   return cors(corsOptions)(req, res, next);
 });
 app.options('/api/*', (req, res) => res.sendStatus(204));

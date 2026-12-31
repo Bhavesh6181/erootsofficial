@@ -1,3 +1,17 @@
+// Accept legacy bare DNS names as HTTPS origins, without permitting paths,
+// credentials, wildcards, or insecure schemes.
+function normalizeOrigin(value) {
+  const raw = value.trim();
+  const candidate = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(raw) && raw.includes('.')
+    ? `https://${raw}` : raw;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' ||
+        url.search || url.hash || /^(localhost|127\.|\[::1\])/.test(url.hostname)) return null;
+    return url.origin;
+  } catch { return null; }
+}
+
 // Validate configuration before accepting traffic. Never include values in errors.
 function validateProductionConfig(env) {
   if (env.NODE_ENV !== 'production') return;
@@ -13,10 +27,7 @@ function validateProductionConfig(env) {
   if (!env.JWT_SECRET || env.JWT_SECRET.length < 32 || /replace-with|your_super/i.test(env.JWT_SECRET)) fail('JWT_SECRET');
   httpsUrl('CLIENT_URL', true);
   for (const origin of (env.CORS_ORIGIN || '').split(',').map(value => value.trim()).filter(Boolean)) {
-    let url;
-    try { url = new URL(origin); } catch { fail('CORS_ORIGIN'); }
-    if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password ||
-        /^(localhost|127\.|\[::1\])/.test(url.hostname)) fail('CORS_ORIGIN');
+    if (!normalizeOrigin(origin)) fail('CORS_ORIGIN');
   }
   const google = [env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_CALLBACK_URL];
   if (google.some(Boolean)) {
@@ -29,4 +40,4 @@ function validateProductionConfig(env) {
   }
 }
 
-module.exports = { validateProductionConfig };
+module.exports = { validateProductionConfig, normalizeOrigin };
